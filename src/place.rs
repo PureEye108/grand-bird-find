@@ -534,10 +534,11 @@ fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         let p = vec3(x, y, z);
         let k = b.r.f();
         let big = k < 0.08 && here == Hab::Forest && rd > 9.0 && wd > 3.5;
-        let n0;
+        let (n0, v0);
         {
             let (m, r) = b.b(p);
             n0 = m.crowns.len();
+            v0 = m.v.len();
             if sea < 24.0 && y < 6.5 && k < 0.6 { let h = r.r(6.0, 9.5); palm(m, r, p, h); }
             else if big { let h = r.r(20.0, 28.0); giant(m, r, p, h, sub); }
             else {
@@ -551,6 +552,19 @@ fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
                 if h > 16.0 { continue; }
                 broadleaf(m, r, p, h, sub);
             }
+        }
+        // no leaves at the height of the eyes over a road or trail: take this tree away again
+        if near < 16.0 {
+            let m = &mut b.big[cell(p.x, p.z)];
+            let hit = m.crowns[n0..].iter().any(|(c, r)| {
+                let (x0, x1, z0, z1) = ((c.x - r.x) as i32 - 1, (c.x + r.x) as i32 + 1, (c.z - r.z) as i32 - 1, (c.z + r.z) as i32 + 1);
+                (z0..=z1).any(|z| (x0..=x1).any(|x| {
+                    let (x, z) = (x as f32, z as f32);
+                    let low = c.y - r.y < height(0, x, z) + 3.0;
+                    low && (road_d(x, z) < 2.6 || way_d(0, x, z) < 0.8) && ((vec3(x, height(0, x, z) + 1.7, z) - *c) / (*r + Vec3::splat(0.2))).length_squared() < 1.0
+                }))
+            });
+            if hit { m.v.truncate(v0); m.crowns.truncate(n0); continue; }
         }
         b.solid.push((p, if big { 0.85 } else { 0.32 }, if big { 15.0 } else { 4.0 }));
         // seats on the side of the road
@@ -621,7 +635,8 @@ fn under(b: &mut Build, kind: usize, n: usize, way: Along, near: f32, far: f32, 
             let fl = if r.f() < 0.4 { Some(r.pick(&FLOWERS)) } else { None };
             let sz = r.r(0.6, 1.4) * if d < near + 3.0 { 0.6 } else { 1.0 };
             let m = &mut b.big[cell(p.x, p.z)];
-            bush(m, &mut b.r, p, sz, fl);
+            // never in the middle of a trail
+            if kind != 0 || way_d(0, x, z) > 0.9 + sz { bush(m, &mut b.r, p, sz, fl); }
         } else if k < 0.28 { let sz = r.r(1.6, 3.0); if d > near + 2.0 { bigleaf(m, r, p, sz); } }
         else if k < if kind == 2 { 0.74 } else { 0.50 } { let sz = r.r(0.5, 1.0); fern(m, r, p, sz); }
         else if k < if kind == 2 { 0.82 } else { 0.56 } { let sz = r.r(0.3, 0.8); rock(m, r, p, sz); if sz > 0.6 { b.solid.push((p, sz * 0.8, sz * 0.4)); } }
@@ -767,7 +782,7 @@ fn trails(b: &mut Build, kind: usize) {
                     Hab::Wet => { let (m, r) = b.s(o); let z = r.r(0.7, 1.5) * if far < 0.4 { 0.5 } else { 1.0 }; tuft(m, r, o, z, [0.62, 0.74, 0.36]); if k < 0.5 { tuft(m, r, o + vec3(0.3, 0.0, 0.2), z * 0.9, [0.70, 0.72, 0.38]); } }
                     _ => {
                         if k < 0.30 { let (m, r) = b.s(o); let z = r.r(0.45, 0.9); fern(m, r, o, z); }
-                        else if k < 0.40 && far > 0.3 { let z = b.r.r(0.6, 1.2); let m = &mut b.big[cell(o.x, o.z)]; bush(m, &mut b.r, o, z, None); }
+                        else if k < 0.40 && far > 0.3 { let z = b.r.r(0.6, 1.2); if way_d(kind, o.x, o.z) > 0.8 + z * 0.5 { let m = &mut b.big[cell(o.x, o.z)]; bush(m, &mut b.r, o, z, None); } }
                         else if k < 0.48 && far > 0.45 && hh == Hab::Forest { let (m, r) = b.s(o); let z = r.r(1.4, 2.6); bigleaf(m, r, o, z); }
                         else { let (m, r) = b.s(o); let z = r.r(0.25, 0.65); tuft(m, r, o, z, [0.52, 0.76, 0.32]); }
                     }

@@ -2,7 +2,7 @@
 
 *Đi tìm chim.* A small, cute low poly game about real birds of Vietnam. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
 
-**[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
+**[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Game page](https://pureeye.art/software/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
 
 ![A white-throated kingfisher on a branch](docs/cover.webp)
 

@@ -459,7 +459,10 @@ impl App {
         let ui = &self.ui;
         let x0 = 540.0;
         ui.i_pin(x0 + 26.0, 74.0, 66.0);
-        ui.text(&format!("{} · {}", t(l, &format!("p{k_}")), t(l, &format!("c{k_}"))), x0 + 70.0, 72.0, 44.0, INK, true);
+        // smaller letters in a narrow window, so that the clock has room
+        let head = format!("{} · {}", t(l, &format!("p{k_}")), t(l, &format!("c{k_}")));
+        let hz = (44.0 * (w - 50.0 - 330.0 - x0 - 90.0) / ui.width(&head, 44.0, true)).min(44.0);
+        ui.text(&head, x0 + 70.0, 72.0, hz, INK, true);
         ui.text(&format!("{}: {}", t(l, "brief"), v.len()), x0 + 70.0, 108.0, 27.0, SOFT, true);
         let when = format!("{}  ·  {}", hm(self.g.hour), t(l, &format!("m{}", self.g.month + 1)));
         let cw = ui.width(&when, 32.0, true) + 104.0;
