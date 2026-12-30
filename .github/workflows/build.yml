@@ -39,6 +39,7 @@ jobs:
           if ($p.HasExited -and $p.ExitCode -in -1073741515, -1073741511) { throw "a library is missing" }
   linux:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: ubuntu-22.04, name: x64 }
