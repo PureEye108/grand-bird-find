@@ -1,0 +1,769 @@
+//! Map, missions, school, hints: the newer screens.
+use super::*;
+use crate::hab::{fits, info, life, Hab, HABS};
+use crate::land::*;
+use crate::map;
+use crate::mission::*;
+use crate::place::{path_x, road_x, SZ};
+
+pub const HINTS: u32 = 9;
+const PALE: Color = Color::new(0.90, 0.95, 0.85, 1.0);
+const BLUE: Color = Color::new(0.82, 0.93, 0.95, 1.0);
+
+/// species of a place, sorted by the first habitat that exists there
+pub fn groups(kind: usize, list: &[usize]) -> Vec<(Hab, Vec<usize>)> {
+    let here = |h: Hab| match kind { 0 => !matches!(h, Hab::Park | Hab::River), 1 => matches!(h, Hab::Sand | Hab::Rocks | Hab::Wet | Hab::River | Hab::Park), _ => matches!(h, Hab::Forest | Hab::Edge | Hab::Stream | Hab::Rocks) };
+    let mut o: Vec<(Hab, Vec<usize>)> = vec![];
+    for h in HABS {
+        let v: Vec<usize> = list.iter().copied().filter(|i| life(*i).home.iter().copied().find(|q| here(*q)) == Some(h)).collect();
+        if !v.is_empty() { o.push((h, v)); }
+    }
+    o
+}
+
+impl App {
+    /// name in the language of the player; Vietnamese shows the English name, too
+    pub fn second(&self, i: usize) -> &'static str { if self.s.lang == 0 { "" } else { SPECIES[i].name[0] } }
+
+    // ------------------------------------------------ sound on and off
+    pub fn volume(&mut self) { self.au.vol_music = if self.s.mute[0] { 0.0 } else { self.s.music }; self.au.vol_sound = if self.s.mute[1] { 0.0 } else { self.s.sound }; }
+    /// 0 music, 1 sounds
+    pub fn mute(&mut self, i: usize) {
+        self.s.mute[i] = !self.s.mute[i];
+        self.volume();
+        self.au.play("click", 0.6);
+        let k_ = [["music_on", "music_off"], ["sound_on", "sound_off"]][i][self.s.mute[i] as usize];
+        if self.scr == Scr::Play { self.toast = (self.tr(k_).to_string(), 1.6); }
+        self.keep();
+    }
+    /// a note or a loudspeaker; crossed out when it is off
+    pub fn i_sound(&self, x: f32, y: f32, u: f32, i: usize, on: bool) {
+        let ui = &self.ui;
+        if i == 1 { ui.icon(12, x, y, u); }
+        else {
+            for s in [-0.26f32, 0.22] { ui.dot(x + s * u - 0.05 * u, y + 0.30 * u, 0.14 * u, INK); ui.rr(x + s * u + 0.03 * u, y - 0.38 * u, 0.07 * u, 0.68 * u, 0.0, INK); }
+            ui.rr(x - 0.23 * u, y - 0.42 * u, 0.55 * u, 0.15 * u, 0.0, TURQ);
+        }
+        if !on { for (w, c) in [(0.13f32, CREAM), (0.07, RED)] { let (a_, b_) = (0.46 * u, w * u); ui.tri([(x - a_ - b_, y - a_ + b_), (x - a_ + b_, y - a_ - b_), (x + a_ + b_, y + a_ - b_)], c); ui.tri([(x - a_ - b_, y - a_ + b_), (x + a_ + b_, y + a_ - b_), (x + a_ - b_, y + a_ + b_)], c); } }
+    }
+
+    // ------------------------------------------------ missions
+    pub fn mission(&self) -> Option<&'static Mission> { MISSIONS.get(self.s.mis) }
+    pub fn mission_count(&self) -> u32 {
+        match self.mission().map(|m| &m.what) {
+            Some(Goal::Species(_) | Goal::In(..) | Goal::Dawn(_)) => self.s.mgot.len() as u32,
+            Some(Goal::Trash(_) | Goal::Snare(_) | Goal::Spot(_) | Goal::Manual(_) | Goal::Flight(_)) => self.s.mcnt,
+            Some(Goal::Book(_)) | Some(Goal::School(2)) => self.s.found() as u32,
+            _ => 0,
+        }
+    }
+    /// put rubbish and traps into the world when the mission needs them
+    pub fn props(&mut self) {
+        self.g.trash.clear();
+        self.g.snares.clear();
+        if self.g.place.kind != 0 { return; }
+        match self.mission().map(|m| &m.what) {
+            Some(Goal::Trash(n)) => {
+                let w = &ways(0)[1].p;
+                for i in 0..(n + 4 - self.s.mcnt.min(*n)) as usize {
+                    let p = w[(4 + i * (w.len() - 8) / 12).min(w.len() - 1)];
+                    let (x, z) = (p.x + [-3.5, 2.2, -1.2, 3.4, -5.0, 1.0][i % 6], p.z + (i as f32 * 1.7).sin() * 2.0);
+                    self.g.trash.push(vec3(x, self.g.floor(x, z), z));
+                }
+            }
+            Some(Goal::Snare(n)) => {
+                let w: Vec<Vec3> = ways(0)[5].p.iter().chain(ways(0)[7].p.iter()).copied().filter(|p| p.x < road_x(p.z) - 16.0).collect();
+                for i in 0..(n + 2 - self.s.mcnt.min(*n)) as usize {
+                    let k = 6 + i * (w.len() - 12) / 7;
+                    let d = (w[k + 1] - w[k]).normalize();
+                    let s = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    let p = w[k] + vec3(-d.z, 0.0, d.x) * s * (2.1 + 0.4 * (i % 3) as f32);
+                    self.g.snares.push(vec3(p.x, self.g.floor(p.x, p.z), p.z));
+                }
+            }
+            _ => {}
+        }
+    }
+    pub fn mission_photo(&mut self, sp: usize, stars: u8) {
+        let h = { let p = self.g.pos; let b = self.res.as_ref().and_then(|r| r.shot.bird).and_then(|b| self.g.birds.get(b)).map(|b| b.pos).unwrap_or(p); hab(self.g.place.kind, b.x, b.z) };
+        let Some(m) = self.mission() else { return };
+        let right_place = m.place.map_or(true, |p| p == self.g.place.kind);
+        let add = right_place && match m.what {
+            Goal::Species(_) => true,
+            Goal::In(l, _) => l.contains(&h) && life(sp).home.iter().any(|q| l.contains(q)),
+            Goal::Dawn(_) => self.g.hour >= 5.0 && self.g.hour < 8.0,
+            _ => false,
+        };
+        if add && !self.s.mgot.contains(&sp) { self.s.mgot.push(sp); }
+        let (fly, sharp, manual) = self.res.as_ref().map_or((false, false, false), |r| (r.shot.fly, r.shot.ok[1] && r.shot.ok[3], r.shot.manual));
+        match m.what { Goal::Manual(_) if manual && stars == 3 => self.s.mcnt += 1, Goal::Flight(_) if fly && sharp => self.s.mcnt += 1, _ => {} }
+        let done = match m.what {
+            Goal::Low => stars == 3 && self.g.flat > 0.6,
+            Goal::One(l) => right_place && l.contains(&SPECIES[sp].id),
+            Goal::School(_) => false,
+            _ => self.mission_count() >= need(self.s.mis),
+        };
+        if done { self.finished(); }
+    }
+    pub fn finished(&mut self) {
+        let Some(m) = self.mission() else { return };
+        self.s.coins += m.coins;
+        self.done = Some(self.s.mis);
+        self.s.mis += 1;
+        self.s.mgot.clear();
+        self.s.mcnt = 0;
+        if let Some(p) = self.mission().and_then(|m| m.place) { self.s.open[p] = true; }
+        // a full book may already finish the next one
+        self.props();
+        self.keep();
+    }
+    /// where to go now, in this place
+    pub fn target(&self) -> Option<Vec3> {
+        let m = self.mission()?;
+        let me = self.g.pos;
+        let near = |v: &[Vec3]| v.iter().copied().min_by(|a, b| a.distance(me).total_cmp(&b.distance(me)));
+        if let Some(p) = m.place { if p != self.g.place.kind { let z = SZ - 14.0; let z = if me.z < 0.0 { -z } else { z }; return Some(vec3(match self.g.place.kind { 0 => road_x(z), 1 => 12.0, _ => path_x(z) }, me.y, z)); } }
+        match m.what {
+            Goal::School(2) if self.s.found() < 15 => None,
+            Goal::School(_) => Some(Game::door()),
+            Goal::Trash(_) => near(&self.g.trash),
+            Goal::Snare(_) => near(&self.g.snares),
+            Goal::In(l, _) => near(&self.g.place.perches.iter().filter(|p| l.contains(&p.hab)).map(|p| p.pos).collect::<Vec<_>>()),
+            _ => None,
+        }
+    }
+    /// after a finished mission, and before the first one
+    pub fn mission_card(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        self.ui.veil(0.45);
+        let ui = &self.ui;
+        let (cw, ch) = (1120.0, if self.done.is_some() { 800.0 } else { 600.0 });
+        let (x, mut y) = ((w - cw) * 0.5, (1080.0 - ch) * 0.5);
+        ui.card(x, y, cw, ch, 54.0, a(CREAM, 0.98));
+        let y0 = y;
+        if let Some(d) = self.done {
+            let m = &MISSIONS[d];
+            let pop = ((self.st - 0.2) * 4.0).clamp(0.0, 1.0);
+            ui.i_star(x + 100.0, y + 104.0, 120.0 * pop, SUN);
+            ui.text(t(l, "mdone"), x + 180.0, y + 86.0, 32.0, LEAF, true);
+            ui.text(m.name[l], x + 180.0, y + 138.0, 48.0, INK, true);
+            let c = format!("+{}", m.coins);
+            let tw = ui.width(&c, 46.0, true);
+            ui.i_coin(x + cw - 70.0 - tw - 44.0, y + 106.0, 64.0);
+            ui.text(&c, x + cw - 60.0 - tw, y + 122.0, 46.0, INK, true);
+            y += 200.0;
+            ui.rr(x + 50.0, y - 10.0, cw - 100.0, 4.0, 2.0, a(INK, 0.10));
+        }
+        if let Some(m) = self.mission() {
+            ui.text(&format!("{} {}", t(l, if self.done.is_some() { "mnext" } else { "mission" }), self.s.mis + 1), x + 60.0, y + 64.0, 30.0, TURQ_D, true);
+            ui.text(m.name[l], x + 60.0, y + 122.0, 50.0, INK, true);
+            let y2 = ui.para(m.goal[l], x + 60.0, y + 186.0, cw - 120.0, 34.0, INK, true, 3);
+            ui.para(m.why[l], x + 60.0, y2 + 22.0, cw - 120.0, 29.0, SOFT, false, 4);
+            if m.place.is_some_and(|p| p != self.g.place.kind) { ui.text(t(l, "mtravel"), x + 60.0, y0 + ch - 150.0, 27.0, TURQ_D, true); }
+        } else { ui.para(t(l, "mall"), x + 60.0, y + 90.0, cw - 120.0, 38.0, INK, true, 4); }
+        let ok = ui.pill(x + cw - 60.0 - 340.0, y0 + ch - 128.0, 340.0, 88.0, t(l, "go"), SUN, 40.0) || (self.st > 0.4 && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Escape))) || (self.bot.is_some() && self.st > 4.5);
+        if ok && self.st > 0.3 { self.done = None; self.au.play("right", 0.5); self.go(Scr::Play); }
+    }
+    pub fn missions(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        let title = self.tr("missions");
+        self.top(title, 9);
+        if self.scr != Scr::Missions { return; }
+        let ui = &self.ui;
+        let (lw, x0) = (620.0, 60.0);
+        for (i, m) in MISSIONS.iter().enumerate() {
+            let y = 156.0 + i as f32 * 46.6;
+            let now = i == self.s.mis;
+            let done = i < self.s.mis;
+            ui.card(x0, y, lw, 41.0, 19.0, if now { SUN } else if done { Color::new(0.80, 0.92, 0.70, 1.0) } else { a(CREAM, 0.80) });
+            if done { let (cx, cy) = (x0 + 34.0, y + 21.0); ui.tri([(cx - 13.0, cy), (cx - 3.0, cy + 13.0), (cx - 1.0, cy + 4.0)], LEAF); ui.tri([(cx - 5.0, cy + 6.0), (cx - 2.0, cy + 13.0), (cx + 15.0, cy - 11.0)], LEAF); }
+            else { ui.mid(&(i + 1).to_string(), x0 + 34.0, y + 30.0, 25.0, INK, true); }
+            ui.text(m.name[l], x0 + 70.0, y + 30.0, 25.0, if done || now { INK } else { SOFT }, true);
+        }
+        let x = x0 + lw + 40.0;
+        let rw = w - 60.0 - x;
+        ui.card(x, 158.0, rw, 878.0, 44.0, CREAM);
+        let Some(m) = self.mission() else { ui.para(t(l, "mall"), x + 50.0, 260.0, rw - 100.0, 38.0, INK, true, 5); return };
+        ui.text(&format!("{} {}", t(l, "mission"), self.s.mis + 1), x + 50.0, 226.0, 30.0, TURQ_D, true);
+        ui.text(m.name[l], x + 50.0, 286.0, 50.0, INK, true);
+        let y = ui.para(m.goal[l], x + 50.0, 356.0, rw - 100.0, 35.0, INK, true, 3);
+        let y = ui.para(m.why[l], x + 50.0, y + 20.0, rw - 100.0, 29.0, SOFT, false, 4);
+        let (c, n) = (self.mission_count().min(need(self.s.mis)), need(self.s.mis));
+        if n > 1 {
+            ui.rr(x + 50.0, y + 24.0, rw - 100.0, 40.0, 20.0, a(INK, 0.10));
+            if c > 0 { ui.rr(x + 50.0, y + 24.0, (rw - 100.0) * c as f32 / n as f32, 40.0, 20.0, LEAF); }
+            ui.mid(&format!("{c} / {n}"), x + rw * 0.5, y + 54.0, 28.0, INK, true);
+        }
+        ui.i_coin(x + 78.0, y + 128.0, 54.0);
+        ui.text(&format!("+{}", m.coins), x + 114.0, y + 141.0, 38.0, INK, true);
+        // which birds help
+        let k_ = m.place.unwrap_or(self.g.place.kind);
+        let v: Vec<usize> = (0..SPECIES.len()).filter(|i| match m.what { Goal::In(h, _) => SPECIES[*i].month[k_].iter().any(|q| *q > 0.0) && h.iter().any(|h| fits(*i, *h)), Goal::One(o) => o.contains(&SPECIES[*i].id), _ => false }).take(((rw - 90.0) / 228.0) as usize).collect();
+        let gw = 214.0;
+        for (q, i) in v.iter().enumerate() { self.cell(*i, x + 50.0 + q as f32 * (gw + 14.0), 770.0, gw, 236.0); }
+    }
+
+    // ------------------------------------------------ school
+    pub fn school(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        self.ui.veil(0.62);
+        let ui = &self.ui;
+        let (cw, ch) = (1500.0f32.min(w - 80.0), 900.0);
+        let (x, y) = ((w - cw) * 0.5, 90.0);
+        ui.card(x, y, cw, ch, 54.0, CREAM);
+        let (les, page) = (self.less.0, self.less.1);
+        let key = self.st > 0.4 && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)) || self.bot.is_some() && self.st > 4.5;
+        if les > 3 {
+            // reception: choose a lesson
+            ui.i_book(x + 100.0, y + 100.0, 100.0);
+            ui.text(t(l, "school"), x + 180.0, y + 120.0, 58.0, INK, true);
+            ui.para(t(l, "school_t"), x + 60.0, y + 220.0, cw - 120.0, 32.0, SOFT, false, 3);
+            let mut to = None;
+            for (q, i) in [0usize, 1, 3].into_iter().enumerate() { if ui.pill(x + 60.0, y + 330.0 + q as f32 * 134.0, cw - 120.0, 110.0, LESSONS[i].name[l], if q == 1 { BLUE } else { PALE }, 40.0) { to = Some(i); } }
+            let back = ui.pill(x + cw - 360.0, y + ch - 130.0, 300.0, 86.0, t(l, "back"), SUN, 38.0) || is_key_pressed(KeyCode::Escape);
+            if let Some(i) = to { self.au.play("click", 0.5); self.less = (i, 0, None, 0); self.st = 0.0; } else if back { self.au.play("click", 0.5); self.go(Scr::Play); }
+            return;
+        }
+        let ls = &LESSONS[les];
+        ui.text(ls.name[l], x + 60.0, y + 66.0, 30.0, TURQ_D, true);
+        let total = ls.pages.len() + ls.asks.len();
+        for i in 0..total { ui.dot(x + cw - 60.0 - (total - 1 - i) as f32 * 34.0, y + 56.0, if i == page { 11.0 } else { 7.0 }, if i <= page { SUN } else { a(INK, 0.16) }); }
+        let mut next = false;
+        if page < ls.pages.len() {
+            let p = &ls.pages[page];
+            ui.text(p.title[l], x + 60.0, y + 140.0, 56.0, INK, true);
+            let mut yy = y + 210.0;
+            for q in &p.lines { ui.i_feather(x + 82.0, yy - 10.0, 40.0, TURQ); yy = ui.para(q[l], x + 124.0, yy, cw - 190.0, 33.0, INK, false, 3) + 14.0; }
+            let ids: Vec<usize> = p.pics.iter().filter_map(|id| SPECIES.iter().position(|s| s.id == *id)).collect();
+            let gw = 330.0;
+            for (q, i) in ids.iter().enumerate() { self.cell(*i, x + 60.0 + q as f32 * (gw + 20.0), y + ch - 330.0, gw, 290.0); }
+            next = self.ui.pill(x + cw - 60.0 - 290.0, y + ch - 130.0, 290.0, 88.0, t(l, "next"), SUN, 40.0) || key;
+        } else if let Some(q) = ls.asks.get(page - ls.pages.len()) {
+            ui.text(t(l, "question"), x + 60.0, y + 140.0, 34.0, SOFT, true);
+            let yy = ui.para(q.q[l], x + 60.0, y + 206.0, cw - 120.0, 46.0, INK, true, 2);
+            let mut pick = None;
+            for (i, o) in q.a.iter().enumerate() {
+                let c = match self.less.2 { Some(p) if p == i => if i == q.right { Color::new(0.74, 0.90, 0.60, 1.0) } else { Color::new(0.98, 0.80, 0.70, 1.0) }, _ => PALE };
+                let by = yy + 20.0 + i as f32 * 118.0;
+                if ui.pill(x + 60.0, by, cw - 120.0, 98.0, "", c, 36.0) { pick = Some(i); }
+                ui.dot(x + 122.0, by + 49.0, 28.0, CREAM);
+                ui.mid(&(i + 1).to_string(), x + 122.0, by + 61.0, 34.0, INK, true);
+                ui.text(o[l], x + 176.0, by + 61.0, 36.0, INK, true);
+                if self.st > 0.3 && is_key_pressed([KeyCode::Key1, KeyCode::Key2, KeyCode::Key3][i]) { pick = Some(i); }
+            }
+            let right = self.less.2 == Some(q.right);
+            if let Some(_) = self.less.2 {
+                let by = yy + 396.0;
+                ui.text(t(l, if right { "yes" } else { "tryagain" }), x + 60.0, by + 26.0, 38.0, if right { LEAF } else { SOFT }, true);
+                if right { ui.para(q.why[l], x + 60.0, by + 72.0, cw - 480.0, 31.0, INK, false, 2); }
+            }
+            if self.bot.is_some() && self.st > 3.0 && !right { pick = Some(q.right); }
+            if right { next = ui.pill(x + cw - 60.0 - 290.0, y + ch - 130.0, 290.0, 88.0, t(l, "next"), SUN, 40.0) || key; }
+            else if let Some(p) = pick { self.less.2 = Some(p); self.st = 0.35; self.au.play(if p == q.right { "right" } else { "wrong" }, 0.6); }
+        }
+        if next {
+            self.au.play("click", 0.5);
+            self.less.1 += 1;
+            self.less.2 = None;
+            self.st = 0.0;
+            if self.less.1 >= total {
+                if les == 3 { self.s.cam = true; self.s.dial.manual = true; self.g.dial = self.s.dial; self.keep(); }
+                let done = matches!(self.mission().map(|m| &m.what), Some(Goal::School(k)) if *k == les);
+                if done { self.finished(); self.go(Scr::Mission); } else { self.go(Scr::Play); }
+            }
+        }
+        if is_key_pressed(KeyCode::Escape) && self.st > 0.3 { self.go(Scr::Play); }
+    }
+    pub fn enter_school(&mut self) {
+        let k = match self.mission().map(|m| &m.what) { Some(Goal::School(2)) if self.s.found() < 15 => 9, Some(Goal::School(k)) => *k, _ => 9 };
+        self.less = (k, 0, None, 0);
+        self.au.play("bell", 0.5);
+        self.go(Scr::School);
+    }
+
+    // ------------------------------------------------ map
+    fn arrow(&self, x: f32, y: f32, r: f32, dir: f32) {
+        // dir: 0 = up, clockwise
+        let (s, c) = (dir.sin(), dir.cos());
+        let q = |a: f32, b: f32| (x + a * c - b * s, y + a * s + b * c);
+        self.ui.tri([q(0.0, -r * 1.35), q(-r * 0.95, r), q(0.0, r * 0.45)], CREAM);
+        self.ui.tri([q(0.0, -r * 1.35), q(0.0, r * 0.45), q(r * 0.95, r)], CREAM);
+        let r = r * 0.68;
+        self.ui.tri([q(0.0, -r * 1.35), q(-r * 0.95, r), q(0.0, r * 0.45)], RED);
+        self.ui.tri([q(0.0, -r * 1.35), q(0.0, r * 0.45), q(r * 0.95, r)], k(RED, 0.8));
+    }
+    fn flag(&self, x: f32, y: f32, u: f32) {
+        self.ui.dot(x, y, u * 0.62, INK);
+        self.ui.dot(x, y, u * 0.52, SUN);
+        self.ui.i_star(x, y, u * 0.80, INK);
+    }
+    pub fn minimap(&mut self) {
+        let g = &self.g;
+        let ui = &self.ui;
+        let s = ui.s();
+        let (r, m) = (122.0, if g.drive.is_some() { 150.0 } else { 75.0 });
+        let touch = crate::plat::touch();
+        let (cx, cy) = (48.0 + r, if touch { 232.0 + r } else { 1080.0 - 78.0 - r });
+        if touch { ui.hot(48.0, 220.0, 2.0 * r + 20.0, 2.0 * r + 60.0, 21); }
+        ui.dot(cx, cy + 5.0, r + 12.0, a(INK, 0.16));
+        ui.dot(cx, cy, r + 9.0, CREAM);
+        map::round(&self.map.tex, vec2(cx * s, cy * s), r * s, vec2(g.pos.x, g.pos.z), g.yaw, m);
+        let put = |p: Vec3, edge: bool| -> Option<(f32, f32)> {
+            let mut q = map::to_screen(vec2(p.x - g.pos.x, p.z - g.pos.z), g.yaw) * (r / m);
+            let l = q.length();
+            if l > r - 12.0 { if !edge { return None; } q *= (r - 12.0) / l; }
+            Some((cx + q.x, cy + q.y))
+        };
+        for (i, c) in g.cars.iter().enumerate() { if g.drive != Some(i) { if let Some((x, y)) = put(c.pos, false) { ui.dot(x, y, 11.0, CREAM); self.i_wheels(x, y, 15.0, c.kind); } } }
+        if g.place.kind == 0 { if let Some((x, y)) = put(Game::door() - Vec3::X * 6.0, false) { ui.dot(x, y, 14.0, CREAM); ui.i_book(x, y, 19.0); } }
+        if self.s.help {
+            for b in &g.birds { if b.noticed > 0.6 || b.spotted > 0.0 { if let Some((x, y)) = put(b.pos, false) { ui.dot(x, y, 9.0, CREAM); ui.i_feather(x, y, 13.0, TURQ); } } }
+            if let Some((_, p, left)) = self.call { if let Some((x, y)) = put(p, true) { let q = 1.0 - (left / 3.6); ui.arc(x, y, 8.0 + 16.0 * (q * 3.0).fract(), 4.0, 0.0, 6.2832, a(TURQ, 0.9)); } }
+        }
+        if let Some(p) = self.target() { if let Some((x, y)) = put(p, true) { self.flag(x, y, 26.0); } }
+        self.arrow(cx, cy, 12.0, 0.0);
+        // north
+        let n = map::to_screen(vec2(0.0, -1.0), g.yaw) * (r + 2.0);
+        ui.dot(cx + n.x, cy + n.y, 16.0, INK);
+        ui.mid("N", cx + n.x, cy + n.y + 8.0, 22.0, CREAM, true);
+        let l = self.s.lang;
+        let h = g.here();
+        let nm = info(h).name[l];
+        let tw = ui.width(nm, 25.0, true) + 36.0;
+        let ly = cy + r + 16.0;
+        ui.card(cx - tw * 0.5, ly, tw, 42.0, 20.0, a(CREAM, 0.96));
+        ui.mid(nm, cx, ly + 30.0, 25.0, INK, true);
+        if touch { return; }
+        ui.rr(cx + r - 4.0, cy + r - 26.0, 42.0, 38.0, 12.0, CREAM);
+        ui.mid("M", cx + r + 17.0, cy + r + 2.0, 25.0, SOFT, true);
+    }
+    pub fn i_wheels(&self, x: f32, y: f32, u: f32, kind: u8) {
+        let ui = &self.ui;
+        if kind == 1 { ui.rr(x - 0.5 * u, y - 0.22 * u, u, 0.36 * u, 0.1 * u, Color::new(0.88, 0.58, 0.12, 1.0)); ui.rr(x - 0.22 * u, y - 0.46 * u, 0.44 * u, 0.3 * u, 0.06 * u, Color::new(0.88, 0.58, 0.12, 1.0)); }
+        else { ui.rr(x - 0.34 * u, y - 0.06 * u, 0.6 * u, 0.18 * u, 0.08 * u, Color::new(0.10, 0.55, 0.50, 1.0)); ui.rr(x + 0.20 * u, y - 0.46 * u, 0.10 * u, 0.52 * u, 0.03 * u, Color::new(0.10, 0.55, 0.50, 1.0)); }
+        for s in [-0.32f32, 0.32] { ui.dot(x + s * u, y + 0.24 * u, 0.17 * u, INK); }
+    }
+    /// the whole place on one sheet; box = where to draw it
+    fn sheet(&self, x: f32, y: f32, w: f32, h: f32, me: bool) {
+        let ui = &self.ui;
+        let s = ui.s();
+        ui.card(x - 10.0, y - 10.0, w + 20.0, h + 20.0, 24.0, CREAM);
+        // cut the empty sides: only x from -220 to 180 is interesting
+        let (x0, x1) = ([-200.0, -150.0, -150.0][self.g.place.kind], [150.0, 160.0, 150.0][self.g.place.kind]);
+        let (u0, u1) = (map::uv(x0, 0.0).x, map::uv(x1, 0.0).x);
+        map::sheet(&self.map.tex, x * s, y * s, w * s, h * s, (u0, 0.0, u1 - u0, 1.0));
+        let at = |p: Vec2| { let q = map::uv(p.x, p.y); (x + (q.x - u0) / (u1 - u0) * w, y + q.y * h) };
+        for (h_, p) in &self.map.spots { let (a_, b_) = at(*p); ui.dot(a_, b_, 21.0, INK); ui.dot(a_, b_, 18.0, CREAM); ui.mid(&(*h_ as usize + 1).to_string(), a_, b_ + 10.0, 27.0, INK, true); }
+        if me {
+            for c in &self.g.cars { let (a_, b_) = at(vec2(c.pos.x, c.pos.z)); ui.dot(a_ + 14.0, b_, 13.0, CREAM); self.i_wheels(a_ + 14.0, b_, 18.0, c.kind); }
+            if let Some(t_) = self.target() { let (a_, b_) = at(vec2(t_.x, t_.z)); self.flag(a_, b_, 38.0); }
+            let g = &self.g;
+            let (a_, b_) = at(vec2(g.pos.x, g.pos.z));
+            let f = Game::dir(g.yaw, 0.0);
+            self.arrow(a_, b_, 17.0, f.x.atan2(-f.z));
+        }
+        if self.g.place.kind == 0 { let (a_, b_) = at(vec2(road_x(SCHOOL) - 24.0, SCHOOL)); ui.dot(a_, b_, 20.0, CREAM); ui.i_book(a_, b_, 28.0); }
+        ui.dot(x + w - 36.0, y + 38.0, 24.0, INK);
+        ui.mid("N", x + w - 36.0, y + 40.0, 26.0, CREAM, true);
+        ui.tri([(x + w - 36.0, y + 2.0), (x + w - 46.0, y + 17.0), (x + w - 26.0, y + 17.0)], INK);
+    }
+    pub fn big_map(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        self.ui.veil(0.80);
+        let k_ = self.g.place.kind;
+        let (mh, mw) = (980.0, 560.0);
+        self.sheet(60.0, 50.0, mw, mh, true);
+        let x = 60.0 + mw + 44.0;
+        let rw = w - 60.0 - x;
+        let ui = &self.ui;
+        ui.text(&format!("{} · {}", t(l, &format!("p{k_}")), t(l, &format!("c{k_}"))), x, 88.0, 46.0, INK, true);
+        ui.text(t(l, "map_t"), x, 126.0, 27.0, SOFT, false);
+        let all: Vec<usize> = (0..SPECIES.len()).filter(|i| SPECIES[*i].month[k_].iter().any(|m| *m > 0.0)).collect();
+        let n = self.map.spots.len().max(1);
+        let rh = (820.0 / n as f32).min(170.0);
+        for (q, (h, _)) in self.map.spots.clone().iter().enumerate() {
+            let y = 152.0 + q as f32 * rh;
+            let ui = &self.ui;
+            ui.card(x, y, rw, rh - 12.0, 26.0, CREAM);
+            ui.rr(x + 12.0, y + 12.0, 60.0, rh - 36.0, 18.0, map::col(*h));
+            ui.dot(x + 42.0, y + (rh - 12.0) * 0.5, 22.0, CREAM);
+            ui.mid(&(*h as usize + 1).to_string(), x + 42.0, y + (rh - 12.0) * 0.5 + 10.0, 29.0, INK, true);
+            ui.text(info(*h).name[l], x + 92.0, y + 42.0, 31.0, INK, true);
+            let v: Vec<usize> = all.iter().copied().filter(|i| fits(*i, *h)).collect();
+            let names: Vec<&str> = v.iter().map(|i| SPECIES[*i].name[l]).collect();
+            ui.para(&names.join(", "), x + 92.0, y + if rh > 130.0 { 74.0 } else { 67.0 }, rw - 116.0, if rh > 130.0 { 23.0 } else { 20.0 }, SOFT, false, if rh > 130.0 { 3 } else { 2 });
+        }
+        let ui = &self.ui;
+        let back = ui.pill(w - 60.0 - 300.0, 984.0, 300.0, 74.0, t(l, "back"), SUN, 36.0);
+        let m = ui.pill(x, 984.0, 300.0, 74.0, t(l, "missions"), BLUE, 34.0);
+        if m { self.au.play("click", 0.5); self.from = Scr::Play; self.go(Scr::Missions); return; }
+        if back || (self.st > 0.2 && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::M))) { self.au.play("click", 0.5); let f = self.from; self.go(f); }
+    }
+    /// start of a trip: the map, and who lives in which habitat now
+    pub fn brief(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        self.ui.veil(0.78);
+        let k_ = self.g.place.kind;
+        let v: Vec<usize> = (0..SPECIES.len()).filter(|i| self.g.chance(*i) > 0.0).collect();
+        self.sheet(56.0, 60.0, 440.0, 800.0, true);
+        let ui = &self.ui;
+        let x0 = 540.0;
+        ui.i_pin(x0 + 26.0, 74.0, 66.0);
+        ui.text(&format!("{} · {}", t(l, &format!("p{k_}")), t(l, &format!("c{k_}"))), x0 + 70.0, 72.0, 44.0, INK, true);
+        ui.text(&format!("{}: {}", t(l, "brief"), v.len()), x0 + 70.0, 108.0, 27.0, SOFT, true);
+        let when = format!("{}  ·  {}", hm(self.g.hour), t(l, &format!("m{}", self.g.month + 1)));
+        let cw = ui.width(&when, 32.0, true) + 104.0;
+        ui.card(w - 50.0 - cw, 42.0, cw, 68.0, 34.0, CREAM);
+        ui.i_sun(w - 50.0 - cw + 38.0, 76.0, 46.0);
+        ui.text(&when, w - 50.0 - cw + 74.0, 87.0, 32.0, INK, true);
+        // blocks of birds, one block for each habitat
+        let gr = groups(k_, &v);
+        let full = w - 50.0 - x0;
+        let gap = 12.0;
+        let heads: Vec<f32> = gr.iter().map(|(h, _)| self.ui.width(info(*h).name[l], 28.0, true) + 80.0).collect();
+        let (mut gw, mut rows): (f32, Vec<(f32, Vec<usize>)>) = (190.0, vec![]);
+        // each block goes into the first row with enough room
+        while gw > 116.0 {
+            rows.clear();
+            for (q, (_, b)) in gr.iter().enumerate() {
+                let bw = (b.len() as f32 * (gw + gap) + 12.0).max(heads[q]);
+                match rows.iter_mut().find(|r| r.0 + bw <= full + 1.0) { Some(r) => { r.0 += bw + 12.0; r.1.push(q); } None => rows.push((bw + 12.0, vec![q])) }
+            }
+            if rows.len() as f32 * (gw * 1.12 + 78.0) <= 846.0 && rows.iter().all(|r| r.0 <= full + 13.0) { break; }
+            gw -= 3.0;
+        }
+        let gh = ((846.0 / rows.len().max(1) as f32) - 78.0).min(gw * 1.28);
+        let mut open = None;
+        for (r, (_, qs)) in rows.iter().enumerate() {
+            let (mut x, y) = (0.0, 134.0 + r as f32 * (gh + 78.0));
+            for q in qs {
+                let (h, b) = &gr[*q];
+                let bw = (b.len() as f32 * (gw + gap) + 12.0).max(heads[*q]);
+                let c = map::col(*h);
+                self.ui.rr(x0 + x, y, bw, gh + 66.0, 28.0, Color::new(c.r * 0.5 + 0.5, c.g * 0.5 + 0.5, c.b * 0.5 + 0.5, 0.95));
+                self.ui.dot(x0 + x + 30.0, y + 26.0, 18.0, INK);
+                self.ui.mid(&(*h as usize + 1).to_string(), x0 + x + 30.0, y + 35.0, 25.0, CREAM, true);
+                self.ui.text(info(*h).name[l], x0 + x + 58.0, y + 36.0, 28.0, INK, true);
+                for (k_, i) in b.iter().enumerate() { if self.cell(*i, x0 + x + 12.0 + k_ as f32 * (gw + gap), y + 52.0, gw, gh) { open = Some(*i); } }
+                x += bw + 12.0;
+            }
+        }
+        if let Some(i) = open { self.au.play("click", 0.5); self.back = Scr::Brief; self.res = None; self.go(Scr::Card(i, false)); return; }
+        self.ui.para(t(l, "others"), 56.0, 916.0, 440.0, 26.0, SOFT, false, 3);
+        self.ui.text(t(l, "tapcard"), x0, 1036.0, 26.0, SOFT, false);
+        let go = self.ui.pill(w - 50.0 - 360.0, 988.0, 360.0, 78.0, t(l, "go"), SUN, 40.0) || (self.st > 0.4 && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))) || (self.bot.is_some() && self.st > 5.5);
+        if go { self.au.play("right", 0.5); let first = self.s.mis == 0 && self.s.mgot.is_empty() && self.s.hint == 0; self.go(if first { Scr::Mission } else { Scr::Play }); self.keys_t = if self.s.hint < HINTS { 0.0 } else { 14.0 }; }
+    }
+
+    // ------------------------------------------------ introduction
+    pub fn intro_more(&mut self, page: usize) -> bool {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        let ui = &self.ui;
+        match page {
+            2 => {
+                let (cw, ch) = (1560.0f32.min(w - 60.0), 880.0);
+                let (x, y) = ((w - cw) * 0.5, 80.0);
+                ui.card(x, y, cw, ch, 54.0, a(CREAM, 0.97));
+                ui.text(t(l, "mv_t"), x + 60.0, y + 86.0, 50.0, INK, true);
+                let bw = (cw - 120.0 - 40.0) / 3.0;
+                for i in 0..3 {
+                    let bx = x + 60.0 + i as f32 * (bw + 20.0);
+                    ui.rr(bx, y + 120.0, bw, 330.0, 36.0, PALE);
+                    ui.dot(bx + bw * 0.5, y + 212.0, 74.0, CREAM);
+                    self.i_pose(bx + bw * 0.5, y + 212.0, 104.0, i as u8, INK);
+                    ui.rr(bx + 24.0, y + 140.0, 54.0, 54.0, 14.0, SUN);
+                    ui.mid(&(i + 1).to_string(), bx + 51.0, y + 180.0, 36.0, INK, true);
+                    ui.mid(t(l, &format!("pose{i}")), bx + bw * 0.5, y + 332.0, 36.0, INK, true);
+                    ui.para(t(l, &format!("pose{i}x")), bx + 28.0, y + 370.0, bw - 56.0, 26.0, SOFT, false, 3);
+                }
+                for i in 0..4 {
+                    let (bx, by) = (x + 60.0 + (i % 2) as f32 * (cw - 100.0) * 0.5, y + 490.0 + (i / 2) as f32 * 112.0);
+                    ui.rr(bx, by, 70.0, 70.0, 18.0, SUN);
+                    if crate::plat::touch() { match i { 0 => ui.i_pin(bx + 35.0, by + 35.0, 46.0), 1 => self.flag(bx + 35.0, by + 35.0, 46.0), 2 => self.i_wheels(bx + 35.0, by + 37.0, 50.0, 0), _ => ui.i_bino(bx + 35.0, by + 37.0, 46.0) } }
+                    else { ui.mid(["M", "J", "E", "F"][i], bx + 35.0, by + 50.0, 42.0, INK, true); }
+                    ui.para(t(l, &format!("key{i}")), bx + 90.0, by + 30.0, (cw - 100.0) * 0.5 - 130.0, 27.0, INK, false, 2);
+                }
+                ui.pill(x + cw - 60.0 - 300.0, y + ch - 118.0, 300.0, 84.0, t(l, "next"), SUN, 40.0)
+            }
+            3 | 4 => {
+                ui.i_pin(96.0, 74.0, 62.0);
+                ui.text(t(l, "hab_t"), 140.0, 92.0, 48.0, INK, true);
+                let list: &[Hab] = if page == 3 { &[Hab::Forest, Hab::Edge, Hab::Stream, Hab::Park] } else { &[Hab::Sand, Hab::Rocks, Hab::Wet, Hab::River] };
+                let gw = (w - 100.0 - 20.0) * 0.5;
+                let mut open = None;
+                for (q, h) in list.iter().enumerate() {
+                    let (x, y) = (50.0 + (q % 2) as f32 * (gw + 20.0), 126.0 + (q / 2) as f32 * 424.0);
+                    let ui = &self.ui;
+                    ui.card(x, y, gw, 408.0, 36.0, CREAM);
+                    if let Some(p) = self.habs.get(*h as usize) { ui.picture(p, x + 14.0, y + 14.0, 340.0, 196.0, CREAM); }
+                    ui.dot(x + 392.0, y + 44.0, 22.0, INK);
+                    ui.mid(&(*h as usize + 1).to_string(), x + 392.0, y + 54.0, 28.0, CREAM, true);
+                    ui.text(info(*h).name[l], x + 426.0, y + 56.0, 36.0, INK, true);
+                    ui.para(info(*h).text[l], x + 374.0, y + 98.0, gw - 396.0, 25.0, SOFT, false, 4);
+                    let v: Vec<usize> = (0..SPECIES.len()).filter(|i| life(*i).home.iter().take(2).any(|q| q == h) || life(*i).home[0] == *h).collect();
+                    let n = v.len().min(6);
+                    let cw = ((gw - 28.0 - 5.0 * 10.0) / 6.0).min(150.0);
+                    for (k_, i) in v.iter().take(n).enumerate() { if self.cell(*i, x + 14.0 + k_ as f32 * (cw + 10.0), y + 222.0, cw, 174.0) { open = Some(*i); } }
+                }
+                if let Some(i) = open { self.au.play("click", 0.5); self.back = Scr::Intro(page); self.res = None; self.go(Scr::Card(i, false)); return false; }
+                self.ui.pill(w - 50.0 - 330.0, 984.0, 330.0, 76.0, t(l, "next"), SUN, 38.0)
+            }
+            _ => {
+                ui.i_feather(96.0, 74.0, 62.0, TURQ);
+                ui.text(t(l, "i3t"), 140.0, 92.0, 48.0, INK, true);
+                let mut open = None;
+                let gw = (w - 100.0 - 7.0 * 14.0) / 8.0;
+                for i in 0..SPECIES.len() { if self.cell(i, 50.0 + (i % 8) as f32 * (gw + 14.0), 130.0 + (i / 8) as f32 * 282.0, gw, 270.0) { open = Some(i); } }
+                self.ui.text(t(l, "tapcard"), 54.0, 1034.0, 28.0, SOFT, false);
+                if let Some(i) = open { self.au.play("click", 0.5); self.back = Scr::Intro(page); self.res = None; self.go(Scr::Card(i, false)); return false; }
+                self.ui.pill(w - 50.0 - 330.0, 984.0, 330.0, 76.0, t(l, "next"), SUN, 38.0)
+            }
+        }
+    }
+    /// little person: standing, crouching, lying
+    pub fn i_pose(&self, x: f32, y: f32, u: f32, p: u8, c: Color) {
+        let ui = &self.ui;
+        match p {
+            0 => { ui.dot(x, y - 0.36 * u, 0.13 * u, c); ui.rr(x - 0.13 * u, y - 0.20 * u, 0.26 * u, 0.36 * u, 0.09 * u, c); ui.rr(x - 0.12 * u, y + 0.10 * u, 0.10 * u, 0.38 * u, 0.04 * u, c); ui.rr(x + 0.02 * u, y + 0.10 * u, 0.10 * u, 0.38 * u, 0.04 * u, c); }
+            1 => { ui.dot(x + 0.12 * u, y - 0.16 * u, 0.13 * u, c); ui.tri([(x - 0.20 * u, y + 0.24 * u), (x + 0.02 * u, y - 0.06 * u), (x + 0.20 * u, y + 0.06 * u)], c); ui.tri([(x - 0.20 * u, y + 0.24 * u), (x + 0.20 * u, y + 0.06 * u), (x - 0.02 * u, y + 0.34 * u)], c); ui.rr(x - 0.02 * u, y + 0.16 * u, 0.26 * u, 0.10 * u, 0.04 * u, c); ui.rr(x + 0.14 * u, y + 0.16 * u, 0.10 * u, 0.32 * u, 0.04 * u, c); ui.rr(x - 0.20 * u, y + 0.38 * u, 0.28 * u, 0.10 * u, 0.04 * u, c); }
+            _ => { ui.dot(x + 0.36 * u, y + 0.08 * u, 0.13 * u, c); ui.rr(x - 0.12 * u, y + 0.10 * u, 0.36 * u, 0.22 * u, 0.09 * u, c); ui.rr(x - 0.48 * u, y + 0.18 * u, 0.42 * u, 0.12 * u, 0.05 * u, c); ui.rr(x + 0.20 * u, y + 0.24 * u, 0.26 * u, 0.08 * u, 0.03 * u, c); }
+        }
+    }
+
+    // ------------------------------------------------ on top of the game
+    /// marks over birds that were found with the binoculars, and the settings of the camera
+    pub fn hud_camera(&mut self, on: &dyn Fn(Vec3) -> Option<(f32, f32)>) {
+        use crate::game::View as V;
+        let (w, l) = (self.ui.w(), self.s.lang);
+        let ui = &self.ui;
+        let g = &self.g;
+        if g.view != V::Camera {
+            for (i, b) in g.birds.iter().enumerate() {
+                if b.spotted <= 0.0 { continue; }
+                let p = g.aim_point(i);
+                let d = p.distance(g.pos);
+                if d < 5.0 { continue; }
+                if let Some((x, y)) = on(p + Vec3::Y * 0.25) {
+                    if x < 20.0 || x > w - 20.0 || y < 60.0 || y > 1040.0 { continue; }
+                    if g.view == V::Bino && (x - w * 0.5).hypot(y - 540.0) > 440.0 { continue; }
+                    let nm = if self.s.seen[b.sp].0 > 0 { SPECIES[b.sp].name[l] } else { "?" };
+                    let tx = format!("{nm}  {} m", d.round());
+                    let bw = ui.width(&tx, 22.0, true) + 56.0;
+                    let y = y - 46.0;
+                    ui.rr(x - bw * 0.5, y - 20.0, bw, 38.0, 18.0, a(CREAM, 0.92));
+                    ui.tri([(x - 9.0, y + 17.0), (x + 9.0, y + 17.0), (x, y + 31.0)], a(CREAM, 0.92));
+                    ui.i_feather(x - bw * 0.5 + 24.0, y - 1.0, 24.0, TURQ);
+                    ui.text(&tx, x - bw * 0.5 + 42.0, y + 7.0, 22.0, INK, true);
+                }
+            }
+        }
+        if g.view == V::Bino {
+            let q = g.staring();
+            ui.arc(w * 0.5, 540.0, 60.0, 5.0, 0.0, 6.2832, a(CREAM, 0.45));
+            if q > 0.0 { ui.arc(w * 0.5, 540.0, 60.0, 9.0, -1.5708, -1.5708 + 6.2832 * q * 0.5, SUN); ui.arc(w * 0.5, 540.0, 60.0, 9.0, -1.5708 + 6.2832 * q * 0.5, -1.5708 + 6.2832 * q, SUN); }
+            let nm = BINOS[g.bino].name;
+            let bw = ui.width(nm, 24.0, true) + 50.0;
+            ui.rr(w * 0.5 - bw * 0.5, 1016.0, bw, 42.0, 20.0, a(CREAM, 0.85));
+            ui.mid(nm, w * 0.5, 1045.0, 24.0, INK, true);
+        }
+        if g.view == V::Camera && self.s.cam {
+            let d = g.dial;
+            let (x0, y) = (w * 0.5 - 520.0, 44.0);
+            if !d.manual {
+                let tx = t(l, "autom");
+                let bw = ui.width(tx, 27.0, true) + 60.0;
+                ui.card(w * 0.5 - bw * 0.5, y, bw, 58.0, 28.0, a(CREAM, 0.90));
+                ui.mid(tx, w * 0.5, y + 38.0, 27.0, INK, true);
+                ui.hot(w * 0.5 - bw * 0.5 - 20.0, y - 20.0, bw + 40.0, 110.0, 35);
+                return;
+            }
+            ui.card(x0, y, 1040.0, 104.0, 36.0, a(CREAM, 0.94));
+            let v = [format!("1/{}", crate::game::SHUTTER[d.sh]), format!("f/{}", g.stop()), format!("ISO {}", crate::game::ISO[d.iso])];
+            for i in 0..3 {
+                let x = x0 + 16.0 + i as f32 * 206.0;
+                ui.rr(x, y + 12.0, 196.0, 80.0, 24.0, if self.pick == i { SUN } else { a(INK, 0.07) });
+                ui.hot(x, y - 10.0, 196.0, 124.0, 30 + i as u8);
+                ui.mid(t(l, ["cam0", "cam1", "cam2"][i]), x + 98.0, y + 38.0, 20.0, if self.pick == i { INK } else { SOFT }, true);
+                ui.mid(&v[i], x + 98.0, y + 77.0, 36.0, INK, true);
+                if self.pick == i { for s in [-1.0f32, 1.0] { let cy = y + 52.0; ui.tri([(x + 98.0 + s * 84.0 - 8.0, cy + 3.0 * s), (x + 98.0 + s * 84.0 + 8.0, cy + 3.0 * s), (x + 98.0 + s * 84.0, cy - 11.0 * s)], INK); } }
+            }
+            // light meter: words as well as the mark
+            let (mx, mw) = (x0 + 650.0, 360.0);
+            ui.hot(mx, y - 10.0, mw, 124.0, 35);
+            let o = g.over().clamp(-3.0, 3.0);
+            ui.rr(mx + mw * 0.5 - mw / 6.0, y + 24.0, mw / 3.0, 26.0, 8.0, a(LEAF, 0.45));
+            for i in -3..=3 { let x = mx + mw * 0.5 + i as f32 * mw / 6.2; ui.rr(x - 2.0, y + if i == 0 { 20.0 } else { 28.0 }, 4.0, if i == 0 { 34.0 } else { 18.0 }, 2.0, INK); }
+            let x = mx + mw * 0.5 + o * mw / 6.2;
+            ui.tri([(x - 12.0, y + 14.0), (x + 12.0, y + 14.0), (x, y + 34.0)], RED);
+            let k_ = if o > 1.05 { "bright" } else if o < -1.05 { "dark" } else { "good" };
+            ui.mid(t(l, k_), mx + mw * 0.5, y + 86.0, 26.0, INK, true);
+        }
+    }
+    /// buttons for two thumbs
+    pub fn hud_fingers(&self) {
+        use crate::game::View as V;
+        let (w, l) = (self.ui.w(), self.s.lang);
+        let (ui, g) = (&self.ui, &self.g);
+        // the walking thumb
+        let (o, p) = match self.f_walk { Some(f) => ((f.1.x, f.1.y), (f.2.x, f.2.y)), None => ((230.0, 850.0), (230.0, 850.0)) };
+        let al = if self.f_walk.is_some() { 0.34 } else { 0.18 };
+        ui.dot(o.0, o.1, 132.0, a(CREAM, al));
+        ui.arc(o.0, o.1, 132.0, 5.0, 0.0, 3.1416, a(INK, 0.22));
+        ui.arc(o.0, o.1, 132.0, 5.0, 3.1416, 6.2832, a(INK, 0.22));
+        ui.dot(p.0, p.1, 56.0, a(CREAM, 0.80));
+        if g.drive.is_some() { return; }
+        match g.view {
+            V::Camera => {
+                ui.finger(w - 190.0, 640.0, 112.0, 3, true);
+                ui.dot(w - 190.0, 640.0, 84.0, CREAM);
+                ui.dot(w - 190.0, 640.0, 60.0, RED);
+                for (i, y) in [540.0f32, 730.0].into_iter().enumerate() {
+                    ui.finger(w - 420.0, y, 74.0, 4 + i as u8, false);
+                    ui.rr(w - 420.0 - 30.0, y - 6.0, 60.0, 12.0, 5.0, INK);
+                    if i == 0 { ui.rr(w - 420.0 - 6.0, y - 30.0, 12.0, 60.0, 5.0, INK); }
+                }
+                ui.finger(w - 190.0, 900.0, 84.0, 1, true);
+                ui.i_camera(w - 190.0, 900.0, 92.0, INK);
+                if self.s.cam && g.dial.manual { for (i, y) in [300.0f32, 470.0].into_iter().enumerate() { ui.finger(150.0, y, 72.0, 33 + i as u8, false); let s = if i == 0 { 1.0 } else { -1.0 }; ui.tri([(150.0 - 32.0, y + 18.0 * s), (150.0 + 32.0, y + 18.0 * s), (150.0, y - 28.0 * s)], INK); } }
+            }
+            V::Bino => {
+                ui.finger(w - 400.0, 900.0, 84.0, 2, true);
+                ui.i_bino(w - 400.0, 900.0, 92.0);
+                ui.finger(w - 190.0, 900.0, 84.0, 1, false);
+                ui.i_camera(w - 190.0, 900.0, 92.0, INK);
+            }
+            V::Walk => {
+                ui.finger(w - 170.0, 720.0, 98.0, 1, false);
+                ui.i_camera(w - 170.0, 720.0, 112.0, INK);
+                ui.finger(w - 385.0, 750.0, 78.0, 2, false);
+                ui.i_bino(w - 385.0, 750.0, 88.0);
+                let now = if g.flat > 0.5 { 2 } else if g.crouch > 0.5 { 1 } else { 0 };
+                for i in 0..3u8 {
+                    let x = w - 48.0 - 438.0 + i as f32 * 150.0;
+                    ui.card(x, 890.0, 138.0, 140.0, 34.0, if now == i { SUN } else { a(CREAM, 0.88) });
+                    ui.hot(x - 5.0, 880.0, 148.0, 165.0, 10 + i);
+                    self.i_pose(x + 69.0, 940.0, 78.0, i, INK);
+                    let nm = t(l, &format!("pose{i}s"));
+                    ui.mid(nm, x + 69.0, 1018.0, 27.0, INK, true);
+                }
+            }
+        }
+    }
+    pub fn hud_more(&mut self) {
+        let (w, l) = (self.ui.w(), self.s.lang);
+        let walk = self.g.view == crate::game::View::Walk;
+        if walk {
+            self.minimap();
+            let ui = &self.ui;
+            // the mission
+            if let Some(m) = self.mission() {
+                let (bw, x) = (560.0, w - 48.0 - 560.0);
+                let n = need(self.s.mis);
+                let lines = if ui.width(m.goal[l], 27.0, true) > bw - 120.0 { 2.0 } else { 1.0 };
+                let hh = 66.0 + lines * 35.0 + if n > 1 { 34.0 } else { 0.0 };
+                ui.card(x, 44.0, bw, hh, 30.0, a(CREAM, 0.95));
+                self.flag(x + 48.0, 44.0 + 48.0, 54.0);
+                ui.hot(x, 34.0, bw, hh + 20.0, 22);
+                let far = self.target().map(|p| p.distance(self.g.pos));
+                let head = match far { Some(d) if d > 6.0 => format!("{} {}   {} m", t(l, "mission"), self.s.mis + 1, (d / 5.0).round() as i32 * 5), _ => format!("{} {}", t(l, "mission"), self.s.mis + 1) };
+                ui.text(&head, x + 92.0, 78.0, 23.0, TURQ_D, true);
+                ui.para(m.goal[l], x + 92.0, 110.0, bw - 116.0, 27.0, INK, true, 2);
+                if n > 1 { let c = self.mission_count().min(n); let y = 44.0 + hh - 38.0; ui.rr(x + 92.0, y, 340.0, 18.0, 9.0, a(INK, 0.12)); if c > 0 { ui.rr(x + 92.0, y, 340.0 * c as f32 / n as f32, 18.0, 9.0, LEAF); } ui.text(&format!("{c} / {n}"), x + 448.0, y + 18.0, 26.0, INK, true); }
+            }
+            // how you move, or how fast you drive
+            if let Some(i) = self.g.drive {
+                let v = format!("{} km/h", (self.g.speed * 3.6).round() as i32);
+                let bw = ui.width(&v, 38.0, true) + 118.0;
+                ui.card(w - 48.0 - bw, 976.0, bw, 76.0, 36.0, a(CREAM, 0.95));
+                self.i_wheels(w - 48.0 - bw + 50.0, 1012.0, 52.0, self.g.cars[i].kind);
+                ui.text(&v, w - 48.0 - bw + 92.0, 1027.0, 38.0, INK, true);
+            } else if !crate::plat::touch() {
+                let now = if self.g.flat > 0.5 { 2 } else if self.g.crouch > 0.5 { 1 } else { 0 };
+                for i in 0..3u8 {
+                    let x = w - 48.0 - 336.0 + i as f32 * 116.0;
+                    ui.card(x, 952.0, 104.0, 100.0, 28.0, if now == i { SUN } else { a(CREAM, 0.85) });
+                    self.i_pose(x + 60.0, 992.0, 58.0, i, INK);
+                    ui.text(&(i + 1).to_string(), x + 13.0, 982.0, 25.0, SOFT, true);
+                    let nm = t(l, &format!("pose{i}s"));
+                    ui.mid(nm, x + 52.0, 1043.0, if ui.width(nm, 21.0, true) > 98.0 { 17.0 } else { 21.0 }, INK, true);
+                }
+            }
+            // key E
+            if let Some(u) = self.g.usable() {
+                use crate::game::Use::*;
+                let k_ = match u { Ride(i) => if self.g.cars[i].kind == 1 { "e_jeep" } else { "e_scooter" }, Leave => "e_leave", Trash(_) => "e_trash", Snare(_) => "e_snare", School => "e_school", Road => "e_road" };
+                if u != Leave || self.g.speed < 0.6 {
+                    let tx = t(l, k_);
+                    let bw = ui.width(tx, 33.0, true) + 132.0;
+                    let y = 700.0;
+                    ui.card(w * 0.5 - bw * 0.5, y, bw, 78.0, 34.0, a(CREAM, 0.97));
+                    ui.rr(w * 0.5 - bw * 0.5 + 16.0, y + 13.0, 54.0, 52.0, 14.0, SUN);
+                    ui.hot(w * 0.5 - bw * 0.5 - 20.0, y - 25.0, bw + 40.0, 128.0, 20);
+                    ui.mid(if crate::plat::touch() { "!" } else { "E" }, w * 0.5 - bw * 0.5 + 43.0, y + 52.0, 38.0, INK, true);
+                    ui.text(tx, w * 0.5 - bw * 0.5 + 90.0, y + 51.0, 33.0, INK, true);
+                }
+            }
+            // a new habitat begins
+            if self.zone.2 > 0.0 && self.g.drive.is_none() {
+                let al = self.zone.2.min(1.0);
+                let h = self.zone.0;
+                let v: Vec<&str> = (0..SPECIES.len()).filter(|i| fits(*i, h) && self.g.chance(*i) > 0.0).map(|i| SPECIES[i].name[l]).take(3).collect();
+                let line = format!("{}: {}", t(l, "lookfor2"), v.join(", "));
+                let bw = (ui.width(&line, 25.0, false).max(ui.width(info(h).name[l], 40.0, true)) + 90.0).min(1000.0);
+                // between the clock and the mission card
+                let (x0, x1) = (if crate::plat::touch() { 460.0 } else { 290.0 }, w - 48.0 - 560.0 - 20.0);
+                let bw = bw.min(x1 - x0);
+                let x = (w * 0.5 - bw * 0.5 - 60.0).clamp(x0, (x1 - bw).max(x0));
+                ui.card(x, 150.0, bw, 116.0, 36.0, a(CREAM, 0.94 * al));
+                ui.mid(info(h).name[l], x + bw * 0.5, 200.0, 40.0, a(INK, al), true);
+                ui.mid(&line, x + bw * 0.5, 240.0, { let mut z = 25.0; while ui.width(&line, z, false) > bw - 40.0 && z > 12.0 { z -= 0.5; } z }, a(SOFT, al), false);
+            }
+        }
+        // first steps
+        if self.s.help && self.s.hint < HINTS && self.toast.1 <= 0.0 {
+            let ui = &self.ui;
+            let i = self.s.hint;
+            let keys: &[&str] = [&["W", "A", "S", "D"][..], &["2", "3", "1"], &["F"], &["R"], &["M"], &["E"], &["W", "S"], &["E"], &["J"]][i as usize];
+            let tx = t(l, ["ht0", "ht1", "ht2", "ht3", "ht4", "ht5", "ht6", "ht7", "ht8"][i as usize]);
+            let touch = crate::plat::touch();
+            let kw = if touch { 56.0 } else if i == 3 { 70.0 } else { keys.len() as f32 * 60.0 };
+            let tw = 700.0f32.min(ui.width(tx, 31.0, true) + 4.0);
+            let lines = if ui.width(tx, 31.0, true) > 700.0 { 2.0 } else { 1.0 };
+            let bw = kw + tw + 100.0;
+            let (x, hh) = (w * 0.5 - bw * 0.5, 50.0 + 42.0 * lines);
+            let y = if touch { if walk { if w > 1900.0 { 1046.0 - hh } else { 680.0 - hh } } else { 930.0 - hh } } else if walk { 1046.0 - hh } else { 850.0 };
+            ui.card(x, y, bw, hh, 34.0, a(CREAM, 0.97));
+            ui.rr(x, y, 14.0, hh, 7.0, TURQ);
+            let ky = y + hh * 0.5 - 26.0;
+            if touch { ui.i_feather(x + 62.0, ky + 26.0, 50.0, TURQ); }
+            else if i == 3 { ui.rr(x + 38.0, ky - 4.0, 44.0, 60.0, 20.0, INK); ui.rr(x + 61.0, ky - 1.0, 18.0, 25.0, 8.0, SUN); ui.rr(x + 41.0, ky - 1.0, 18.0, 25.0, 8.0, CREAM); }
+            else { for (q, k_) in keys.iter().enumerate() { let kx = x + 36.0 + q as f32 * 60.0; ui.rr(kx, ky, 52.0, 52.0, 14.0, SUN); ui.mid(k_, kx + 26.0, ky + 38.0, 34.0, INK, true); } }
+            ui.para(tx, x + 60.0 + kw, y + 25.0 + 31.0 * 0.72 + if lines > 1.0 { 4.0 } else { 0.0 }, tw + 6.0, 31.0, INK, true, 2);
+            let q = format!("{} / {}", i + 1, HINTS);
+            ui.text(&q, x + bw - ui.width(&q, 19.0, true) - 20.0, y + hh - 10.0, 19.0, SOFT, true);
+        }
+    }
+    /// is the step of the first lesson done?
+    pub fn hints(&mut self, dt: f32) {
+        let h = self.g.here();
+        // the banner of a habitat waits until you have really arrived
+        if h != self.zone.0 { self.zone.1 += dt; if self.zone.1 > 1.2 { self.zone = (h, 0.0, if self.s.hint >= HINTS || self.s.hint < 1 { 6.0 } else { 0.0 }); } } else { self.zone.1 = 0.0; }
+        self.zone.2 -= dt;
+        if self.s.hint >= HINTS { return; }
+        self.hint_t += dt;
+        self.walked += self.g.speed * dt * if self.g.drive.is_none() { 1.0 } else { 0.0 };
+        if self.g.flat > 0.8 { self.lain = true; }
+        let ok = match self.s.hint {
+            0 => self.walked > 7.0,
+            1 => self.lain && self.g.flat < 0.3 && self.g.crouch < 0.4,
+            2 => self.g.view == crate::game::View::Bino && self.hint_t > 1.2,
+            3 => self.g.view == crate::game::View::Camera && self.hint_t > 1.5,
+            4 => self.saw_map,
+            5 => self.g.drive.is_some(),
+            6 => self.g.drive.is_some() && self.g.speed > 5.0 && self.hint_t > 2.5,
+            7 => self.g.drive.is_none(),
+            _ => self.hint_t > 9.0,
+        };
+        if ok || self.hint_t > 60.0 { self.s.hint += 1; self.hint_t = 0.0; self.walked = 0.0; self.au.play("coin", 0.35); if self.s.hint == HINTS { self.keep(); } }
+    }
+}

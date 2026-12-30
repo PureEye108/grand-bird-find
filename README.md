@@ -1,0 +1,60 @@
+# Grand Bird Find
+
+*Đi tìm chim.* A small, cute low poly game about real birds of Vietnam. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
+
+**[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
+
+![A white-throated kingfisher on a branch](docs/cover.webp)
+
+A friend lends you an old camera. You walk, drive a scooter and crawl over the sand of three places: Son Tra, the beach and river of Da Nang, and the mountain forest of Bach Ma. There are 24 birds and animals, and each one lives only where it really lives: the sandpiper at the water, the rock thrush on rocks, the laughingthrush in the forest. Month and hour count, too.
+
+| The road above the sea | What is its name? |
+|---|---|
+| ![The road](docs/road.webp) | ![Choosing the name](docs/name.webp) |
+| **Where birds live** | **The map** |
+| ![Habitats](docs/habitats.webp) | ![Map](docs/map.webp) |
+| **The field book** | **On a phone** |
+| ![Field book](docs/book.webp) | ![Buttons for two thumbs](docs/phone.webp) |
+
+## In the game
+
+- 19 missions, a bird school with three lessons: know the birds, nature and ethics, how a camera works.
+- Walk, crouch or crawl. Lower means you can come nearer.
+- Binoculars, scooter, jeep, bicycle, big map and mini map.
+- After the camera lesson: your own shutter, aperture and ISO. Birds in flight need a fast shutter.
+- Real photo, real call, habitat, food and months for every bird, always with the name of the author.
+
+## Keys
+
+| | Computer | Phone, held sideways |
+|---|---|---|
+| Walk, drive | W A S D, Shift runs | left thumb |
+| Turn | mouse | right thumb |
+| Walk, crouch, crawl | 1 2 3 | three figures |
+| Camera, photo | hold right mouse, left mouse | round buttons |
+| Binoculars | F | round button |
+| Get on, pick up, go in | E | touch the sign |
+| Map, missions, field book | M, J, Tab | touch the small map or the mission card |
+| Music, sounds | N, K | buttons at the top |
+
+## Downloads
+
+| For | File |
+|---|---|
+| Windows 10 and 11 | [Grand-Bird-Find-Windows.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Windows.zip). Unpack, double-click. If a blue warning appears: More info, Run anyway. |
+| Mac, Intel and Apple chip | [Grand-Bird-Find-Mac.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Mac.zip). Not signed: the first time, open System Settings, Privacy & Security, and press Open Anyway. |
+| Linux | [x64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-x64.tar.gz), [ARM64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-arm64.tar.gz) |
+| iPhone, iPad, Android | No file needed. Open the [game page](https://pureeye.art/games/grand-bird-find), then "Add to Home Screen". |
+
+## How it is made
+
+Rust with [macroquad](https://github.com/not-fl3/macroquad) and its own small renderer. Birds, people, plants and places are built by code (`bird.rs`, `species.rs`, `world.rs`, `place.rs`). Which bird lives where, and in which month: `data.rs` and `hab.rs`, from GBIF records and published lists (see `CREDITS.txt`).
+
+- Run: `cargo run --release`
+- Test: `cargo run --release -- rounds 12` lets a computer player take photos in all places; `-- checks` drives every road and tests light and shutter.
+- Browser: `rustup target add wasm32-unknown-unknown`, then `./webmake.sh site` and open the folder with a small web server.
+- Music: the flute recordings are not open and not in this repository. A build from this source has bird calls and nature sounds, but no music.
+
+The school, its teacher, the rubbish and the wire traps are invented for the story. The bird facts are not.
+
+Made by Phùng Quang Hưng with the help of AI (Claude). Code: MIT. Photos, calls, letters, music: see `CREDITS.txt`.

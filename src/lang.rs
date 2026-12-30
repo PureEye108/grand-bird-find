@@ -1,0 +1,105 @@
+//! All words of the game. To add a language: add its name to LANGS and one more text to every line.
+pub const LANGS: [&str; 2] = ["English", "Tiếng Việt"];
+const T: &[(&str, [&str; 2])] = &[
+    ("play", ["Play", "Chơi"]), ("book", ["Field book", "Sổ chim"]), ("shop", ["Camera shop", "Tiệm máy ảnh"]), ("places", ["Places", "Địa điểm"]), ("settings", ["Settings", "Cài đặt"]),
+    ("quit", ["Quit", "Thoát"]), ("back", ["Back", "Quay lại"]), ("next", ["Next", "Tiếp"]), ("go", ["Let's go!", "Lên đường!"]), ("continue", ["Continue", "Tiếp tục"]),
+    ("lang_q", ["Choose your language", "Chọn ngôn ngữ"]), ("name_q", ["What is your name?", "Bạn tên gì?"]), ("look_q", ["Who are you?", "Bạn là ai?"]),
+    ("person", ["Person", "Nhân vật"]), ("shirt", ["Shirt", "Áo"]), ("pants", ["Trousers", "Quần"]), ("hat", ["Hat", "Mũ"]), ("hatc", ["Hat colour", "Màu mũ"]),
+    ("hello", ["You have an old borrowed camera and one dream: to know the wild birds. Listen, find them, stay quiet, take a picture and say the name.",
+               "Bạn có một chiếc máy ảnh cũ đi mượn và một ước mơ: hiểu về chim hoang dã. Hãy lắng nghe, tìm chim, giữ yên lặng, chụp ảnh và gọi đúng tên."]),
+    ("p0", ["Forest road and coast", "Đường rừng và bờ biển"]), ("p1", ["Beach and river", "Biển và sông"]), ("p2", ["Mountain forest", "Rừng núi"]),
+    ("c0", ["Son Tra, Da Nang", "Sơn Trà, Đà Nẵng"]), ("c1", ["Da Nang", "Đà Nẵng"]), ("c2", ["Bach Ma, Hue", "Bạch Mã, Huế"]),
+    ("d0", ["A quiet road between evergreen forest and the sea.", "Con đường yên tĩnh giữa rừng thường xanh và biển."]),
+    ("d1", ["Sand, palms, a park and the river bank.", "Bãi cát, hàng dừa, công viên và bờ sông."]),
+    ("d2", ["A path in the cool, misty forest.", "Lối mòn trong rừng mát và mờ sương."]),
+    ("ticket", ["Ticket", "Vé"]), ("here", ["You are here", "Bạn ở đây"]), ("travel", ["Go there", "Đến đó"]), ("species", ["species", "loài"]),
+    ("k_walk", ["W A S D  walk    Shift  run    1 2 3  stand, crouch, lie    B  bicycle    E  use", "W A S D  đi    Shift  chạy    1 2 3  đứng, cúi, nằm    B  xe đạp    E  dùng"]),
+    ("k_cam", ["Right mouse  camera    F  binoculars    M  map    J  missions    Tab  field book    Esc  menu", "Chuột phải  máy ảnh    F  ống nhòm    M  bản đồ    J  nhiệm vụ    Tab  sổ chim    Esc  menu"]),
+    ("k_drive", ["W  drive    S  brake and back    A D  steer    E  get off", "W  chạy    S  phanh và lùi    A D  lái    E  xuống xe"]),
+    ("k_shoot", ["Left mouse  photo    Wheel  zoom    Shift  hold your breath", "Chuột trái  chụp    Con lăn  zoom    Shift  nín thở"]),
+    ("k_bino", ["Turn slowly to search    Right mouse  camera    F  put away", "Xoay chậm để tìm    Chuột phải  máy ảnh    F  cất đi"]),
+    ("look_for", ["Look for", "Hãy tìm"]), ("call", ["A call", "Tiếng chim"]), ("near", ["near", "gần"]), ("far", ["far", "xa"]),
+    ("nobird", ["No bird in this picture", "Không có con chim nào trong ảnh"]), ("hidden", ["The bird is hidden", "Con chim bị che khuất"]), ("flew", ["It flew away. Go slowly, crouch.", "Chim bay mất rồi. Hãy đi chậm và cúi thấp."]),
+    ("toofar", ["Too small: go nearer or zoom", "Nhỏ quá: lại gần hơn hoặc zoom"]),
+    ("sleep", ["It is night. The birds sleep. Rest until morning in the menu (Esc), or look for night animals with the red lamp.", "Trời tối rồi, chim đã ngủ. Nghỉ đến sáng trong menu (Esc), hoặc tìm thú đêm bằng đèn đỏ."]),
+    ("which", ["Which one is it?", "Đây là loài nào?"]), ("yes", ["Yes!", "Đúng rồi!"]), ("no", ["Not quite.", "Chưa đúng."]), ("itis", ["It is", "Đây là"]), ("notthis", ["That one is different:", "Loài kia khác ở chỗ:"]),
+    ("s_size", ["Big in the picture", "Đủ lớn trong ảnh"]), ("s_sharp", ["Sharp", "Rõ nét"]), ("s_open", ["In the open", "Không bị che"]), ("s_light", ["Good light", "Ánh sáng vừa đủ"]), ("bright", ["Too bright", "Quá sáng"]), ("dark", ["Too dark", "Quá tối"]), ("good", ["Good light", "Vừa đủ sáng"]),
+    ("autom", ["Auto   (G = your own settings)", "Tự động   (G = tự chỉnh)"]), ("cam0", ["Shutter", "Tốc độ"]), ("cam1", ["Aperture", "Khẩu độ"]), ("cam2", ["ISO", "ISO"]),
+    ("yourphoto", ["Your photo", "Ảnh của bạn"]), ("realphoto", ["Photo", "Ảnh"]), ("callby", ["Call", "Tiếng"]), ("listen", ["Listen", "Nghe"]), ("more", ["Read more", "Đọc thêm"]),
+    ("size", ["Size", "Kích thước"]), ("home", ["Where", "Nơi sống"]), ("months", ["Months", "Tháng"]), ("hours", ["Hours", "Giờ"]), ("status", ["Status", "Bảo tồn"]), ("looks", ["Looks", "Đặc điểm"]), ("know", ["Fun fact", "Thú vị"]),
+    ("notyet", ["Not found yet", "Chưa tìm thấy"]), ("found", ["found", "đã tìm thấy"]),
+    ("lenses", ["Lenses", "Ống kính"]), ("binos", ["Binoculars", "Ống nhòm"]), ("buy", ["Buy", "Mua"]), ("use", ["Use", "Dùng"]), ("inuse", ["In use", "Đang dùng"]), ("coinnote", ["1 bird coin = 10 US$ of the real price", "1 xu chim = 10 US$ giá thật"]),
+    ("music", ["Music", "Nhạc"]), ("sound", ["Sounds", "Âm thanh"]), ("mouse", ["Mouse speed", "Tốc độ chuột"]), ("quality", ["Picture quality", "Chất lượng hình"]), ("auto", ["Auto", "Tự động"]), ("high", ["High", "Cao"]), ("low", ["Fast", "Nhanh"]),
+    ("help", ["Help marks", "Dấu trợ giúp"]), ("on", ["On", "Bật"]), ("off", ["Off", "Tắt"]), ("full", ["Full screen", "Toàn màn hình"]), ("language", ["Language", "Ngôn ngữ"]), ("person2", ["Name and clothes", "Tên và quần áo"]),
+    ("rest", ["Rest until", "Nghỉ đến"]), ("morning", ["Morning", "Sáng"]), ("afternoon", ["Afternoon", "Chiều"]), ("night", ["Night", "Tối"]), ("month", ["Month", "Tháng"]),
+    ("i1t", ["Welcome", "Chào mừng"]),
+    ("i1a", ["You live in Da Nang, between the sea, the city and the forest. Every morning the birds call, but most people walk past and do not look up.", "Bạn sống ở Đà Nẵng, giữa biển, thành phố và rừng. Sáng nào chim cũng gọi, nhưng phần lớn mọi người đi qua mà không ngước nhìn."]),
+    ("i1b", ["You want to know them all. A friend lends you an old camera and says: \"Go slowly. Learn their names. Do them no harm.\"", "Bạn muốn biết hết các loài chim. Một người bạn cho mượn chiếc máy ảnh cũ và dặn: \"Hãy đi chậm. Học tên của chúng. Đừng làm hại chúng.\""]),
+    ("i2t", ["How it goes", "Cách chơi"]),
+    ("s1", ["Listen", "Lắng nghe"]), ("s1x", ["A call tells you which way to go.", "Tiếng chim chỉ cho bạn hướng đi."]),
+    ("s2", ["Go quietly", "Đi thật khẽ"]), ("s2x", ["Crouch. Birds fly away if you run or come too close.", "Cúi thấp. Chim bay đi nếu bạn chạy hoặc đến quá gần."]),
+    ("s3", ["Take the photo", "Chụp ảnh"]), ("s3x", ["Big, sharp and in the open gives three stars.", "Lớn, rõ và không bị che thì được ba sao."]),
+    ("s4", ["Say its name", "Gọi đúng tên"]), ("s4x", ["Then you get bird coins for lenses and new places.", "Rồi bạn nhận xu chim để mua ống kính và đi nơi mới."]),
+    ("i3t", ["Birds and animals you can find", "Các loài chim và thú bạn có thể gặp"]),
+    ("brief", ["You can find these here now", "Bây giờ ở đây có thể gặp"]), ("others", ["Other species come in other months and at other hours.", "Các loài khác đến vào tháng khác và giờ khác."]),
+    ("missions", ["Missions", "Nhiệm vụ"]), ("mission", ["Mission", "Nhiệm vụ"]), ("map", ["Map", "Bản đồ"]), ("mdone", ["Mission complete!", "Hoàn thành nhiệm vụ!"]), ("mnext", ["Next mission", "Nhiệm vụ tiếp theo"]),
+    ("mtravel", ["This is in another place: drive to the end of the road, or open Places in the menu.", "Nơi này ở chỗ khác: lái xe đến cuối đường, hoặc mở Địa điểm trong menu."]),
+    ("mall", ["All missions are done. The birds thank you. Go out, look, and show somebody else.", "Mọi nhiệm vụ đã xong. Các loài chim cảm ơn bạn. Hãy ra ngoài, ngắm chim và chỉ cho người khác."]),
+    ("map_t", ["The numbers show the habitats. Each bird lives only in its own.", "Các số cho biết sinh cảnh. Mỗi loài chỉ sống ở nơi của mình."]),
+    ("habitat", ["Habitat", "Sinh cảnh"]), ("eats", ["Eats", "Thức ăn"]), ("lookfor2", ["You may meet", "Có thể gặp"]), ("tapcard", ["Click on a bird to read more about it.", "Bấm vào một con chim để đọc thêm."]),
+    ("hab_t", ["Where birds live", "Nơi chim sống"]),
+    ("school", ["Bird school", "Trường học chim"]), ("school_t", ["Welcome! Which lesson would you like to hear again?", "Chào mừng! Bạn muốn nghe lại bài nào?"]), ("question", ["Question", "Câu hỏi"]), ("tryagain", ["Not quite. Try again.", "Chưa đúng. Thử lại nhé."]),
+    ("mv_t", ["Three ways to move, and four keys", "Ba cách di chuyển và bốn phím"]),
+    ("pose0", ["Walk", "Đi"]), ("pose1", ["Crouch", "Cúi thấp"]), ("pose2", ["Lie and crawl", "Nằm và bò"]), ("pose0s", ["Walk", "Đi"]), ("pose1s", ["Crouch", "Cúi"]), ("pose2s", ["Crawl", "Bò"]),
+    ("pose0x", ["Fast enough for the road. Birds see you from far away.", "Đủ nhanh để đi đường. Chim thấy bạn từ xa."]),
+    ("pose1x", ["Slower and smaller. You come nearer, and the camera shakes less.", "Chậm và nhỏ hơn. Bạn lại gần hơn, máy ảnh ít rung hơn."]),
+    ("pose2x", ["Flat on the ground, very slow. Best for shy birds on open sand and mud.", "Nằm sát đất, rất chậm. Tốt nhất với chim nhát trên cát và bùn trống."]),
+    ("key0", ["Map: where you are and which birds live where.", "Bản đồ: bạn đang ở đâu và chim nào sống ở đâu."]), ("key1", ["Missions: what to do next.", "Nhiệm vụ: việc cần làm tiếp theo."]),
+    ("key2", ["Get on a scooter or a jeep, pick something up, open a door.", "Lên xe máy hoặc xe jeep, nhặt đồ, mở cửa."]), ("key3", ["Binoculars: look far without going near.", "Ống nhòm: nhìn xa mà không cần lại gần."]),
+    ("e_scooter", ["Get on the scooter", "Lên xe máy"]), ("e_jeep", ["Get into the jeep", "Lên xe jeep"]), ("e_leave", ["Get off", "Xuống xe"]), ("e_trash", ["Pick it up", "Nhặt lên"]), ("e_snare", ["Note the place for the rangers", "Ghi lại vị trí cho kiểm lâm"]), ("e_school", ["Go into the school", "Vào trường"]), ("e_road", ["Travel to another place", "Đi đến nơi khác"]),
+    ("snare_ok", ["Noted. The forest rangers will take it away.", "Đã ghi lại. Kiểm lâm sẽ đến gỡ bẫy."]),
+    ("ht0", ["Walk. Move the mouse to look around.", "Đi. Di chuột để nhìn xung quanh."]), ("ht1", ["2 = crouch, 3 = lie down, 1 = stand up. Try all three.", "2 = cúi, 3 = nằm, 1 = đứng dậy. Thử cả ba nhé."]), ("ht2", ["Look through the binoculars. Press F again to put them away.", "Nhìn qua ống nhòm. Bấm F lần nữa để cất đi."]),
+    ("ht3", ["Hold the right mouse button: your camera. Turn the wheel to zoom.", "Giữ chuột phải: máy ảnh của bạn. Lăn chuột để zoom."]), ("ht4", ["Open the map and see where birds live.", "Mở bản đồ và xem chim sống ở đâu."]), ("ht5", ["A scooter stands beside the road. Go to it and get on.", "Có một chiếc xe máy bên đường. Hãy đến và lên xe."]),
+    ("ht6", ["W drives, A and D steer, S brakes.", "W để chạy, A và D để lái, S để phanh."]), ("ht7", ["Stop and get off. Birds fear engines: walk the last part.", "Dừng lại và xuống xe. Chim sợ tiếng máy: hãy đi bộ đoạn cuối."]), ("ht8", ["J shows your missions, H hides the help. Now find your first bird!", "J xem nhiệm vụ, H tắt trợ giúp. Giờ hãy tìm con chim đầu tiên!"]),
+    ("music_on", ["Music on", "Bật nhạc"]), ("music_off", ["Music off   (N = on)", "Tắt nhạc   (N = bật)"]), ("sound_on", ["Sounds on", "Bật âm thanh"]), ("sound_off", ["Sounds off   (K = on)", "Tắt âm thanh   (K = bật)"]),
+    ("skip", ["Skip", "Bỏ qua"]), ("intro", ["Introduction", "Giới thiệu"]), ("flute", ["Flute", "Sáo"]),
+    ("loading", ["The forest wakes up...", "Khu rừng đang thức dậy..."]), ("lens_all", ["Ticket bought!", "Đã mua vé!"]), ("poor", ["Not enough bird coins yet", "Chưa đủ xu chim"]),
+    ("tip1", ["Walk along the road and listen. A sign at the edge shows where a call comes from.", "Đi dọc con đường và lắng nghe. Dấu ở mép màn hình chỉ hướng tiếng chim."]),
+    ("tip2", ["You see a bird! Go slowly, press 2 or 3 to go low, then hold the right mouse button.", "Bạn thấy chim rồi! Đi chậm, bấm 2 hoặc 3 để hạ thấp, rồi giữ chuột phải."]),
+    ("tip3", ["Turn the wheel to zoom. When the bird is big and still, click left.", "Lăn chuột để zoom. Khi chim lớn và đứng yên, bấm chuột trái."]),
+    ("first", ["New species!", "Loài mới!"]), ("again", ["Seen before", "Đã gặp rồi"]), ("photo_of", ["photos", "ảnh"]),
+    ("m1", ["January", "Tháng 1"]), ("m2", ["February", "Tháng 2"]), ("m3", ["March", "Tháng 3"]), ("m4", ["April", "Tháng 4"]), ("m5", ["May", "Tháng 5"]), ("m6", ["June", "Tháng 6"]),
+    ("m7", ["July", "Tháng 7"]), ("m8", ["August", "Tháng 8"]), ("m9", ["September", "Tháng 9"]), ("m10", ["October", "Tháng 10"]), ("m11", ["November", "Tháng 11"]), ("m12", ["December", "Tháng 12"]),
+];
+/// other words where fingers are used instead of mouse and keys
+const F: &[(&str, [&str; 2])] = &[
+    ("ht0", ["Walk with your left thumb. Turn with the right one.", "Đi bằng ngón cái trái. Xoay bằng ngón cái phải."]),
+    ("ht1", ["Touch the small people: crouch, lie down, stand up. Try all three.", "Chạm vào các hình người: cúi, nằm, đứng dậy. Thử cả ba nhé."]),
+    ("ht2", ["Look through the binoculars. Touch the button again to put them away.", "Nhìn qua ống nhòm. Chạm lần nữa để cất đi."]),
+    ("ht3", ["Touch the camera. + and - zoom, the big button takes the photo.", "Chạm vào máy ảnh. + và - để zoom, nút to để chụp."]),
+    ("ht4", ["Touch the small map and see where birds live.", "Chạm vào bản đồ nhỏ và xem chim sống ở đâu."]),
+    ("ht6", ["Left thumb: up drives, down brakes, to the sides steers.", "Ngón cái trái: lên để chạy, xuống để phanh, sang bên để lái."]),
+    ("ht8", ["Touch the mission card to see all missions. Now find your first bird!", "Chạm vào thẻ nhiệm vụ để xem tất cả. Giờ hãy tìm con chim đầu tiên!"]),
+    ("tip2", ["You see a bird! Go slowly, go low, then touch the camera.", "Bạn thấy chim rồi! Đi chậm, hạ thấp, rồi chạm vào máy ảnh."]),
+    ("tip3", ["Zoom with +. When the bird is big and still, touch the big button.", "Zoom bằng +. Khi chim lớn và đứng yên, chạm vào nút to."]),
+    ("sleep", ["It is night. The birds sleep. Rest until morning in the menu, or look for night animals with the red lamp.", "Trời tối rồi, chim đã ngủ. Nghỉ đến sáng trong menu, hoặc tìm thú đêm bằng đèn đỏ."]),
+    ("autom", ["Auto   (touch here = your own settings)", "Tự động   (chạm vào đây = tự chỉnh)"]),
+    ("music_off", ["Music off", "Tắt nhạc"]), ("sound_off", ["Sounds off", "Tắt âm thanh"]),
+    ("tapcard", ["Touch a bird to read more about it.", "Chạm vào một con chim để đọc thêm."]),
+    ("mv_t", ["Three ways to move, and four buttons", "Ba cách di chuyển và bốn nút"]), ("mouse", ["Turning speed", "Tốc độ xoay"]),
+];
+pub fn t(l: usize, k: &str) -> &'static str { if crate::plat::touch() { if let Some(x) = F.iter().find(|x| x.0 == k) { return x.1[l]; } } T.iter().find(|x| x.0 == k).map_or("?", |x| x.1[l]) }
+
+/// language of the computer: 1 = Vietnamese
+pub fn system() -> usize {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" { fn GetUserDefaultUILanguage() -> u16; }
+        return if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x2a { 1 } else { 0 };
+    }
+    #[cfg(not(windows))]
+    { #[cfg(target_arch = "wasm32")]
+      if crate::plat::vi() { return 1; }
+      if std::env::var("LANG").unwrap_or_default().starts_with("vi") { 1 } else { 0 } }
+}

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>@TITLE@</title>@HEAD@
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#cfe6bd">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#cfe6bd;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:ui-rounded,"Baloo 2","Segoe UI",system-ui,sans-serif;color:#214d4a}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;outline:none;display:block}
+#wait,#turn,#ask{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:0 9vw;box-sizing:border-box}
+#wait{background:linear-gradient(#bfe3ee,#cfe6bd 62%,#a9cf8e);z-index:5;transition:opacity 1.2s}
+#wait.gone{opacity:0;pointer-events:none}
+#t4{font-size:21px;line-height:1.5;font-weight:700}
+#bar{width:240px;height:12px;border-radius:12px;background:#fffbef;overflow:hidden}#fill{height:100%;width:3%;background:#ffcc45;border-radius:12px;transition:width .4s}
+#turn{display:none;background:#cfe6bd;z-index:9;font-size:22px;font-weight:700}#turn.on{display:flex}
+#ask{display:none;z-index:20;background:rgba(207,230,189,.93);justify-content:flex-start;padding-top:9vh;font:700 22px/1.2 inherit}#ask.on{display:flex}
+#ask input{font:600 26px system-ui,sans-serif;width:min(84vw,340px);padding:10px 14px;text-align:center;border:3px solid #ffcc45;border-radius:18px;background:#fffbef;color:#214d4a;user-select:text;-webkit-user-select:text}
+#ask button{font:700 22px system-ui,sans-serif;padding:10px 44px;border:0;border-radius:20px;background:#ffcc45;color:#214d4a}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+</style></head><body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<div id="wait" data-src="@SRC@"><svg width="150" height="120" viewBox="-60 -52 125 104"><path d="M-50 42-20 10-10 34Z" fill="#0e8bb4"/><path d="M-30 20 10-25 22 30Z" fill="#73331f"/><path d="M-30 20 22 30-5 42Z" fill="#622b1a"/><path d="M-34 24 2-16-2 24Z" fill="#12aee0"/><path d="M10-2 26 5 20 30Z" fill="#fff"/><path d="M-2-26 26-44 30-8Z" fill="#73331f"/><path d="M-2-26 30-8 10-2Z" fill="#632c1b"/><path d="M27-33 62-20 29-14Z" fill="#e6452e"/><circle cx="17" cy="-26" r="4.5" fill="#140f0f"/></svg><div id="t4"></div><div id="bar"><div id="fill"></div></div></div>
+<div id="turn"><svg width="90" height="90" viewBox="0 0 90 90" fill="none" stroke="#214d4a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="42" width="74" height="40" rx="8" fill="#fffbef"/><path d="M30 24A26 26 0 0 1 66 26M66 10v16H50"/></svg><div id="turnt"></div></div>
+<div id="safe"></div>
+<form id="ask" autocomplete="off"><label id="askl" for="askt"></label><input id="askt" type="text" maxlength="14" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"><button type="submit">OK</button></form>
+<script>@JS@</script></body></html>
