@@ -1,12 +1,11 @@
 //! The shape of the three places: ground, ways, and which habitat every spot belongs to. Kept as grids of 1 m, made once.
 use crate::hab::Hab;
 use crate::mesh::*;
-use crate::place::{path_x, path_y, road_x, road_y, PATH_W, ROAD_W, SIZE, SZ};
+use crate::place::{path_x, path_y, sx, sz, PATH_W, ROAD_W};
 use macroquad::math::*;
 use std::sync::OnceLock;
 
 pub const EDGE: f32 = 2.2;
-pub const BROOK: f32 = 62.0;
 /// distance of the stream in Bach Ma from the path
 pub const STREAM: f32 = PATH_W + 1.6 + 24.0;
 /// middle of the open rocks above the path of Bach Ma
@@ -15,61 +14,111 @@ pub fn lookout() -> Vec2 { vec2(path_x(215.0) - 60.0, 215.0) }
 pub struct Way { pub w: f32, pub p: Vec<Vec3>, /// 0 earth, 1 sand (not drawn), 2 boards
     pub look: u8 }
 
-const N: usize = SIZE as usize * 2 + 1;
-const NK: usize = SZ as usize * 2 + 1;
-/// where the school stands
-pub const SCHOOL: f32 = -340.0;
+// ---------- the real map of Son Tra ----------
+/// 1 m here = 10 m outside. Heights, coast, roads, streams and names; made by tools/sontra_map.py
+pub struct Real { h: Vec<f32>, sd: Vec<f32>, pub roads: Vec<(&'static str, Vec<Vec2>)>, trails: Vec<(&'static str, Vec<Vec2>)>, pub streams: Vec<Vec<Vec2>>, pub names: Vec<([&'static str; 2], Vec2)>, sands: Vec<Vec<Vec2>> }
+const RX: usize = 289;
+const RZ: usize = 145;
+static BIN: &[u8] = include_bytes!("../assets/map/sontra.bin");
+static TXT: &str = include_str!("../assets/map/sontra.txt");
+pub fn real() -> &'static Real {
+    static R: OnceLock<Real> = OnceLock::new();
+    R.get_or_init(|| {
+        let n = RX * RZ;
+        let mut r = Real { h: (0..n).map(|i| i16::from_le_bytes([BIN[i * 2], BIN[i * 2 + 1]]) as f32 * 0.01).collect(), sd: (0..n).map(|i| BIN[n * 2 + i] as i8 as f32 * 0.5).collect(), roads: vec![], trails: vec![], streams: vec![], names: vec![], sands: vec![] };
+        let pts = |t: &str| t.split(' ').filter_map(|q| { let (a, b) = q.split_once(',')?; Some(vec2(a.parse().ok()?, b.parse().ok()?)) }).collect::<Vec<Vec2>>();
+        for l in TXT.lines() {
+            let c: Vec<&'static str> = l.split('|').collect();
+            match c[0] { "R" => r.roads.push((c[1], pts(c[2]))), "T" => r.trails.push((c[1], pts(c[2]))), "S" => r.streams.push(pts(c[2])), "B" => r.sands.push(pts(c[2])), "P" => r.names.push(([c[1], c[2]], pts(c[3])[0])), _ => {} }
+        }
+        r
+    })
+}
+/// soft value of a 5 m grid
+fn soft(g: &[f32], x: f32, z: f32) -> f32 {
+    let (x, z) = (((x + 720.0) / 5.0).clamp(0.0, RX as f32 - 1.0), ((z + 360.0) / 5.0).clamp(0.0, RZ as f32 - 1.0));
+    let (i, k) = (x.round(), z.round());
+    let w = |t: f32| [0.5 * (0.5 - t) * (0.5 - t), 0.75 - t * t, 0.5 * (0.5 + t) * (0.5 + t)];
+    let (u, v) = (w(x - i), w(z - k));
+    let mut s = 0.0;
+    for b in 0..3 { for a in 0..3 { s += u[a] * v[b] * g[(k as i32 + b as i32 - 1).clamp(0, RZ as i32 - 1) as usize * RX + (i as i32 + a as i32 - 1).clamp(0, RX as i32 - 1) as usize]; } }
+    s
+}
+fn to_line(l: &[Vec2], p: Vec2) -> f32 { l.windows(2).map(|s| { let e = s[1] - s[0]; let t = ((p - s[0]).dot(e) / e.length_squared().max(1e-4)).clamp(0.0, 1.0); p.distance_squared(s[0] + e * t) }).fold(9e9, f32::min).sqrt() }
+/// 1 on the sandy beaches, 0 where rocks meet the sea
+pub fn sandy(x: f32, z: f32) -> f32 { let d = real().sands.iter().map(|l| to_line(l, vec2(x, z))).fold(99.0, f32::min); 1.0 - smooth((d - 17.0) / 10.0) }
+fn mouth(x: f32, z: f32) -> f32 { let d = real().streams.iter().map(|l| l[0].distance(vec2(x, z))).fold(99.0, f32::min); 1.0 - smooth((d - 7.0) / 7.0) }
+/// the houses of the town at the foot of the mountain
+pub fn town(x: f32, z: f32) -> bool { x < -72.0 && z > 128.0 && soft(&real().h, x, z) < 1.7 }
+/// metres from the coast: + on land, - in the sea
+pub fn coast(x: f32, z: f32) -> f32 { at(land(0), &land(0).sd, x, z) }
+/// level direction to the sea
+pub fn seaward(x: f32, z: f32) -> Vec3 { let c = |x: f32, z: f32| coast(x, z); vec3(c(x - 3.0, z) - c(x + 3.0, z), 0.0, c(x, z - 3.0) - c(x, z + 3.0)).normalize_or(Vec3::X) }
+/// metres from the middle of the nearest road (at most 40)
+pub fn road_d(x: f32, z: f32) -> f32 { at(land(0), &land(0).road, x, z) }
+pub fn stream_d(x: f32, z: f32) -> f32 { at(land(0), &land(0).brook, x, z) }
+/// the roads of Son Tra: a point every 2.5 m; the first one is the coast road
+pub fn roads() -> &'static [Vec<Vec3>] { &land(0).roads }
+pub fn streams() -> &'static [Vec<Vec3>] { &land(0).streams }
+/// a road by its name
+pub fn road(n: &str) -> &'static [Vec3] { &roads()[real().roads.iter().position(|r| r.0 == n).unwrap()] }
+pub fn trail(n: &str) -> &'static Way { &ways(0)[real().trails.iter().position(|r| r.0.trim_end_matches('*') == n).unwrap()] }
+/// point of a road nearest to a spot, and the direction there
+pub fn on_road(x: f32, z: f32) -> (Vec3, Vec3) {
+    let p = vec2(x, z);
+    let (r, i) = roads().iter().enumerate().flat_map(|(r, l)| (0..l.len()).map(move |i| (r, i))).min_by(|a, b| { let d = |c: &(usize, usize)| { let q = roads()[c.0][c.1]; vec2(q.x, q.z).distance_squared(p) }; d(a).total_cmp(&d(b)) }).unwrap();
+    let l = &roads()[r];
+    (l[i], (l[(i + 1).min(l.len() - 1)] - l[i.saturating_sub(1)]).normalize())
+}
+
+/// where the school stands: beside the road from the beach to the Bamboo Garden
+pub const SCHOOL: f32 = 224.0;
+fn garden_x(z: f32) -> f32 { let l = &real().roads.iter().find(|r| r.0 == "garden").unwrap().1; l[l.len() / 2..].windows(2).find(|s| s[0].y <= z && s[1].y >= z).map_or(-60.0, |s| s[0].x + (s[1].x - s[0].x) * ((z - s[0].y) / (s[1].y - s[0].y).max(0.01))) }
+pub fn school_at() -> Vec3 { static S: OnceLock<Vec3> = OnceLock::new(); *S.get_or_init(|| { let x = garden_x(SCHOOL) - 21.0; vec3(x, height(0, x, SCHOOL), SCHOOL) }) }
 /// 1 on the flat school yard
-pub fn yard(x: f32, z: f32) -> f32 { let d = road_x(z) - x; smooth((21.0 - (z - SCHOOL).abs()) / 4.0) * smooth((30.0 - d) / 4.0) * smooth((d - ROAD_W + 1.0) / 1.0) }
-struct Land { h: Vec<f32>, way: Vec<f32>, ways: Vec<Way> }
+pub fn yard(x: f32, z: f32) -> f32 { if (z - SCHOOL).abs() > 23.0 || x > -40.0 || x < -140.0 { return 0.0; } smooth((21.0 - (z - SCHOOL).abs()) / 4.0) * smooth((x - garden_x(SCHOOL) + 32.0) / 4.0) * smooth((garden_x(z) - x - ROAD_W + 1.0) / 1.0) }
+/// where the road leaves the place
+pub fn exits(kind: usize) -> Vec<Vec3> { match kind { 0 => vec![*road("town").last().unwrap()], 1 => vec![vec3(12.0, 2.8, 436.0), vec3(12.0, 2.8, -436.0)], _ => vec![vec3(path_x(436.0), path_y(436.0), 436.0), vec3(path_x(-436.0), path_y(-436.0), -436.0)] } }
+
+struct Land { n: usize, nk: usize, sx: f32, sz: f32, h: Vec<f32>, way: Vec<f32>, ways: Vec<Way>, /// only Son Tra
+    sd: Vec<f32>, road: Vec<f32>, brook: Vec<f32>, roads: Vec<Vec<Vec3>>, streams: Vec<Vec<Vec3>> }
 static LAND: [OnceLock<Land>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
 
 fn land(kind: usize) -> &'static Land { LAND[kind].get_or_init(|| bake(kind)) }
-fn at(g: &[f32], x: f32, z: f32) -> f32 {
-    let (x, z) = ((x + SIZE).clamp(0.0, N as f32 - 1.001), (z + SZ).clamp(0.0, NK as f32 - 1.001));
+fn at(l: &Land, g: &[f32], x: f32, z: f32) -> f32 {
+    let n = l.n;
+    let (x, z) = ((x + l.sx).clamp(0.0, n as f32 - 1.001), (z + l.sz).clamp(0.0, l.nk as f32 - 1.001));
     let (i, k) = (x as usize, z as usize);
     let (u, v) = (x - i as f32, z - k as f32);
-    let q = |i: usize, k: usize| g[k * N + i];
+    let q = |i: usize, k: usize| g[k * n + i];
     (q(i, k) * (1.0 - u) + q(i + 1, k) * u) * (1.0 - v) + (q(i, k + 1) * (1.0 - u) + q(i + 1, k + 1) * u) * v
 }
-pub fn height(kind: usize, x: f32, z: f32) -> f32 { at(&land(kind).h, x, z) }
+pub fn height(kind: usize, x: f32, z: f32) -> f32 { let l = land(kind); at(l, &l.h, x, z) }
 /// distance to the edge of the nearest side trail (at most 40)
-pub fn way_d(kind: usize, x: f32, z: f32) -> f32 { at(&land(kind).way, x, z) }
+pub fn way_d(kind: usize, x: f32, z: f32) -> f32 { let l = land(kind); at(l, &l.way, x, z) }
 pub fn ways(kind: usize) -> &'static [Way] { &land(kind).ways }
 
 pub fn shore(z: f32) -> f32 { 64.0 + 5.0 * (z * 0.028).sin() }
-/// 1 in the sandy bays of Son Tra, 0 where rocks meet the sea
-pub fn bay(z: f32) -> f32 {
-    let b = |a: f32, c: f32| smooth((z - a) / 14.0) * smooth((c - z) / 14.0);
-    b(-140.0, 8.0).max(b(140.0, 262.0)).max(b(322.0, 425.0)).max(1.0 - smooth(((z - BROOK).abs() - 9.0) / 9.0))
-}
 /// 1 in the wetland beside the river of Da Nang
 pub fn wet(x: f32, z: f32) -> f32 { smooth((x + 65.0) / 6.0) * smooth((-20.0 - x) / 6.0) * smooth((z - 151.0) / 8.0) * smooth((251.0 - z) / 8.0) }
 
+fn sd0(x: f32, z: f32, b: f32) -> f32 { soft(&real().sd, x, z) + 10.0 * b }
 fn base(kind: usize, x: f32, z: f32) -> f32 {
     match kind {
         0 => {
-            let dx = x - road_x(z);
-            let ry = road_y(z);
-            let n = noise(x * 0.045 + 9.0, z * 0.045) * 5.0 + noise(x * 0.16, z * 0.16 + 4.0) * 1.2;
-            let flat = ROAD_W + EDGE;
-            if dx.abs() <= flat { return ry; }
-            // the little brook comes down the hill and passes below the road
-            let g = 1.0 - smooth(((z - BROOK).abs() - 1.0) / 3.0);
-            if dx < 0.0 {
-                let d = -dx - flat;
-                let y = ry + smooth(d / 2.2) * 1.3 + d * 0.30 + (n - 2.5) * smooth(d / 10.0) - g * smooth(d / 1.5) * 1.4;
-                y + (road_y(SCHOOL) + (ry - road_y(SCHOOL)) * (1.0 - smooth(d / 4.0)) - y) * yard(x, z)
-            } else {
-                let d = dx - flat;
-                let s = (d - 1.8).max(0.0);
-                let y = ry - s * 0.42 - smooth(s / 6.0) + (n - 3.0) * smooth(s / 14.0) * 0.6;
-                // the sand of the bays: flat, down to the water
-                let sand = 1.9 - (d - 33.0).max(0.0) * 0.085 + 0.12 * noise(x * 0.3, z * 0.3);
-                let y = y.max(-1.2 - s * 0.004).max(sand.max(-2.0 - s * 0.004) * bay(z) - 2.4 * (1.0 - bay(z)));
-                let mouth = (1.0 - smooth(((z - BROOK).abs() - 5.0) / 5.0)) * smooth((d - 32.0) / 5.0);
-                (y - g * smooth(d / 1.5) * 1.2 * (1.0 - smooth((d - 30.0) / 6.0))).min(y * (1.0 - mouth) + mouth * (0.42 - (d - 34.0).max(0.0) * 0.024 - 0.6 * g + 0.35 * (noise(x * 0.22, z * 0.22) - 0.5)))
-            }
+            let b = sandy(x, z);
+            let sd = sd0(x, z, b);
+            let t = town(x, z);
+            // small bumps on top of the real height
+            let n = (noise(x * 0.045 + 9.0, z * 0.045) - 0.5) * 4.0 + (noise(x * 0.16, z * 0.16 + 4.0) - 0.5) * 1.2;
+            let up = (soft(&real().h, x, z) + if t { 0.0 } else { n * smooth((sd - 14.0) / 24.0) }).max(2.0);
+            let rock = if sd > 0.0 { sd * 0.45 } else { (sd * 0.30).max(-2.4) };
+            let sand = if sd > 0.0 { sd * 0.10 + 0.12 * noise(x * 0.3, z * 0.3) * smooth(sd / 6.0) } else { (sd * 0.09).max(-2.2) };
+            let y = rock + (sand - rock) * b;
+            let y = if sd > 0.0 { y + (up - y) * smooth((sd - 2.0 - 12.0 * b) / (8.0 + 4.0 * b)) } else { y };
+            // flat mud where a stream meets the sea
+            let m = mouth(x, z);
+            if m > 0.0 { y + (0.10 + sd.clamp(-8.0, 12.0) * 0.022 + 0.5 * (noise(x * 0.22, z * 0.22) - 0.5) - y) * m } else { y }
         }
         1 => {
             let sx = shore(z);
@@ -119,22 +168,7 @@ fn base(kind: usize, x: f32, z: f32) -> f32 {
 
 fn plan(kind: usize) -> Vec<(f32, u8, Vec<Vec2>)> {
     match kind {
-        0 => {
-            let r = |v: &[(f32, f32)]| v.iter().map(|(d, z)| vec2(road_x(*z) + d, *z)).collect::<Vec<_>>();
-            vec![
-                (0.9, 0, r(&[(3.4, -156.0), (11.0, -148.0), (21.0, -131.0), (31.0, -112.0), (41.0, -94.0)])),
-                (0.9, 1, r(&[(41.0, -94.0), (48.0, -70.0), (49.0, -40.0), (47.0, -12.0), (43.0, 6.0)])),
-                (0.9, 0, r(&[(43.0, 6.0), (38.0, 24.0), (37.5, 40.0), (40.0, 50.0), (43.0, 57.0), (42.0, 68.0), (38.0, 80.0), (37.5, 104.0), (38.0, 126.0), (43.0, 144.0)])),
-                (0.9, 1, r(&[(43.0, 144.0), (48.0, 164.0), (49.0, 192.0), (46.0, 220.0), (40.0, 232.0)])),
-                (0.9, 0, r(&[(40.0, 232.0), (30.0, 246.0), (18.0, 260.0), (3.4, 272.0)])),
-                (0.9, 0, r(&[(-3.4, -176.0), (-16.0, -164.0), (-36.0, -140.0), (-56.0, -108.0), (-68.0, -66.0), (-72.0, -20.0), (-66.0, 22.0), (-60.0, 58.0), (-68.0, 100.0), (-60.0, 142.0), (-38.0, 174.0), (-16.0, 194.0), (-3.4, 204.0)])),
-                (0.8, 0, r(&[(-3.4, 53.0), (-14.0, 56.0), (-30.0, 57.0), (-46.0, 57.0), (-60.0, 58.0)])),
-                (0.9, 0, r(&[(-68.0, -66.0), (-90.0, -80.0), (-116.0, -70.0), (-130.0, -36.0), (-122.0, 4.0), (-98.0, 24.0), (-66.0, 22.0)])),
-                (0.9, 0, r(&[(3.4, 306.0), (14.0, 314.0), (26.0, 328.0), (37.0, 342.0)])),
-                (0.9, 1, r(&[(37.0, 342.0), (47.0, 358.0), (49.0, 384.0), (42.0, 408.0)])),
-                (0.9, 0, r(&[(42.0, 408.0), (28.0, 424.0), (14.0, 432.0), (3.4, 438.0)])),
-            ]
-        }
+        0 => real().trails.iter().map(|(n, p)| (0.9, n.ends_with('*') as u8, p.clone())).collect(),
         1 => {
             let r = |v: &[(f32, f32)]| v.iter().map(|(x, z)| vec2(*x, *z)).collect::<Vec<_>>();
             vec![
@@ -181,61 +215,112 @@ fn line(c: &[Vec2]) -> Vec<Vec2> {
     o
 }
 
-fn bake(kind: usize) -> Land {
-    let mut h: Vec<f32> = (0..N * NK).map(|i| base(kind, (i % N) as f32 - SIZE, (i / N) as f32 - SZ)).collect();
-    let mut way = vec![40.0f32; N * NK];
-    let mut ways: Vec<Way> = vec![];
-    let low = [0.62, 0.75, -99.0][kind];
-    for (w, look, c) in plan(kind) {
-        let q = line(&c);
-        let mut y: Vec<f32> = q.iter().map(|p| at(&h, p.x, p.y).max(if look == 1 { 0.45 } else { low })).collect();
-        let n = y.len();
-        for _ in 0..if look == 1 { 4 } else { 40 } { let o = y.clone(); for i in 1..n - 1 { y[i] = (o[i - 1] + 2.0 * o[i] + o[i + 1]) / 4.0; } }
-        ways.push(Way { w, look, p: q.iter().zip(&y).map(|(p, y)| vec3(p.x, *y, p.y)).collect() });
-    }
-    // press the trails into the slope
-    let mut best = vec![0.0f32; N * NK];
-    let old = h.clone();
-    for y in &ways {
-        for s in y.p.windows(2) {
+/// distance grid of a line; with `y` the ground is pressed to the height of the line
+struct Press<'a> { n: usize, nk: usize, sx: f32, sz: f32, old: &'a [f32], best: Vec<f32> }
+impl Press<'_> {
+    fn go(&mut self, p: &[Vec3], w: f32, reach: f32, soft: f32, dist: &mut [f32], h: Option<&mut [f32]>, guard: &dyn Fn(f32, f32) -> f32) {
+        let mut h = h;
+        for s in p.windows(2) {
             let (a, b) = (s[0], s[1]);
-            let r = y.w + 40.0;
+            let r = w + reach;
             let rng = |lo: f32, hi: f32, h: f32, n: usize| ((lo - r + h).max(0.0) as usize, ((hi + r + h).max(0.0) as usize).min(n - 1));
-            let ((x0, x1), (z0, z1)) = (rng(a.x.min(b.x), a.x.max(b.x), SIZE, N), rng(a.z.min(b.z), a.z.max(b.z), SZ, NK));
+            let ((x0, x1), (z0, z1)) = (rng(a.x.min(b.x), a.x.max(b.x), self.sx, self.n), rng(a.z.min(b.z), a.z.max(b.z), self.sz, self.nk));
             let (e, l2) = (vec2(b.x - a.x, b.z - a.z), vec2(b.x - a.x, b.z - a.z).length_squared().max(1e-4));
             for k in z0..=z1 { for i in x0..=x1 {
-                let p = vec2(i as f32 - SIZE, k as f32 - SZ);
+                let p = vec2(i as f32 - self.sx, k as f32 - self.sz);
                 let t = ((p - vec2(a.x, a.z)).dot(e) / l2).clamp(0.0, 1.0);
-                let d = p.distance(vec2(a.x, a.z) + e * t) - y.w;
-                let c = k * N + i;
-                if d < way[c] { way[c] = d; }
-                if y.look == 2 { continue; }
-                let mut wt = 1.0 - smooth((d - 0.5) / if y.look == 1 { 3.0 } else { 4.5 });
-                // never lift the road or the main path
-                if kind == 0 { wt *= smooth(((p.x - road_x(p.y)).abs() - ROAD_W - 0.6) / 1.6); }
-                if kind == 2 { wt *= smooth(((p.x - path_x(p.y)).abs() - PATH_W - 0.4) / 1.2); }
-                if wt > best[c] { best[c] = wt; h[c] = old[c] + (a.y + (b.y - a.y) * t - old[c]) * wt; }
+                let d = p.distance(vec2(a.x, a.z) + e * t) - w;
+                let c = k * self.n + i;
+                if d < dist[c] { dist[c] = d; }
+                let Some(h) = h.as_deref_mut() else { continue };
+                let mut wt = 1.0 - smooth((d - 0.5) / soft);
+                // the nearest piece decides, not the first one
+                if d >= self.best[c] { continue; }
+                self.best[c] = d;
+                if wt <= 0.0 { continue; }
+                wt *= guard(p.x, p.y);
+                { h[c] = self.old[c] + (a.y + (b.y - a.y) * t - self.old[c]) * wt; }
             } }
         }
     }
-    // boards stand above the water
-    Land { h, way, ways }
+}
+fn calm(y: &mut [f32], times: usize, fix: &[bool]) { let n = y.len(); for _ in 0..times { let o = y.to_vec(); for i in 1..n - 1 { if !fix.get(i).copied().unwrap_or(false) { y[i] = (o[i - 1] + 2.0 * o[i] + o[i + 1]) / 4.0; } } } }
+
+fn bake(kind: usize) -> Land {
+    let (sx, sz) = (sx(kind), sz(kind));
+    let (n, nk) = (sx as usize * 2 + 1, sz as usize * 2 + 1);
+    let xz = |i: usize| ((i % n) as f32 - sx, (i / n) as f32 - sz);
+    let h: Vec<f32> = (0..n * nk).map(|i| { let (x, z) = xz(i); base(kind, x, z) }).collect();
+    let mut l = Land { n, nk, sx, sz, h, way: vec![40.0; n * nk], ways: vec![], sd: vec![], road: vec![], brook: vec![], roads: vec![], streams: vec![] };
+    fn blank(old: &[f32], n: usize, nk: usize, sx: f32, sz: f32) -> Press<'_> { Press { n, nk, sx, sz, old, best: vec![99.0; n * nk] } }
+    if kind == 0 {
+        l.sd = (0..n * nk).map(|i| { let (x, z) = xz(i); sd0(x, z, sandy(x, z)) }).collect();
+        l.road = vec![40.0; n * nk];
+        l.brook = vec![40.0; n * nk];
+        // the beds of the streams
+        let old = l.h.clone();
+        let mut pr = blank(&old, n, nk, sx, sz);
+        for s in &real().streams {
+            let mut y: Vec<f32> = s.iter().map(|p| at(&l, &old, p.x, p.y) - 1.1).collect();
+            y[0] = y[0].max(-0.35);
+            for i in 1..y.len() { y[i] = y[i].max(y[i - 1] + 0.02).max(-0.35); }
+            calm(&mut y, 6, &[]);
+            let p: Vec<Vec3> = s.iter().zip(&y).map(|(p, y)| vec3(p.x, *y, p.y)).collect();
+            pr.go(&p, 0.9, 40.0, 3.4, &mut l.brook, Some(&mut l.h), &|_, _| 1.0);
+            l.streams.push(p);
+        }
+        for r in &real().roads {
+            // the start and the end keep the height of the road they join
+            let mut y: Vec<f32> = r.1.iter().map(|p| at(&l, &l.h, p.x, p.y).max(1.7)).collect();
+            let fix: Vec<bool> = r.1.iter().map(|p| at(&l, &l.road, p.x, p.y) < ROAD_W + 0.6).collect();
+            calm(&mut y, 160, &fix);
+            let p: Vec<Vec3> = r.1.iter().zip(&y).map(|(p, y)| vec3(p.x, *y, p.y)).collect();
+            let old = l.h.clone();
+            let before = l.road.clone();
+            let mut pr = blank(&old, n, nk, sx, sz);
+            let mut d = vec![40.0 - ROAD_W; n * nk];
+            pr.go(&p, ROAD_W, 40.0, 7.5, &mut d, Some(&mut l.h), &|x, z| { let c = (z + sz) as usize * n + (x + sx) as usize; smooth((before[c] - ROAD_W - 0.7) / 3.0) });
+            for i in 0..d.len() { l.road[i] = l.road[i].min((d[i] + ROAD_W).max(0.0)); }
+            l.roads.push(p);
+        }
+    }
+    if kind == 0 {
+        let y = at(&l, &l.h, garden_x(SCHOOL), SCHOOL);
+        for i in 0..n * nk { let (x, z) = xz(i); let k = yard(x, z); if k > 0.0 { l.h[i] += (y - l.h[i]) * k; } }
+    }
+    let low = [0.62, 0.75, -99.0][kind];
+    for (w, look, c) in plan(kind) {
+        let q = line(&c);
+        let mut y: Vec<f32> = q.iter().map(|p| at(&l, &l.h, p.x, p.y).max(if look == 1 { 0.45 } else { low })).collect();
+        calm(&mut y, if look == 1 { 4 } else { 40 }, &[]);
+        l.ways.push(Way { w, look, p: q.iter().zip(&y).map(|(p, y)| vec3(p.x, *y, p.y)).collect() });
+    }
+    // press the trails into the slope
+    let old = l.h.clone();
+    let mut pr = blank(&old, n, nk, sx, sz);
+    for y in &l.ways {
+        // never lift the road or the main path
+        let guard = |x: f32, z: f32| match kind { 0 => { let c = (z + sz) as usize * n + (x + sx) as usize; smooth((l.road[c] - ROAD_W - 0.6) / 1.6) } 2 => smooth(((x - path_x(z)).abs() - PATH_W - 0.4) / 1.2), _ => 1.0 };
+        pr.go(&y.p, y.w, 40.0, if y.look == 1 { 3.0 } else { 4.5 }, &mut l.way, if y.look == 2 { None } else { Some(&mut l.h) }, &guard);
+    }
+    l
 }
 
 pub fn hab(kind: usize, x: f32, z: f32) -> Hab {
     let y = height(kind, x, z);
     match kind {
         0 => {
-            let dx = x - road_x(z);
-            let zb = (z - BROOK).abs();
-            if dx > 0.0 {
-                if y < 1.75 && dx > 30.0 { return if zb < 15.0 { Hab::Wet } else if bay(z) > 0.5 { Hab::Sand } else { Hab::Rocks }; }
-                if zb < 5.0 && dx > ROAD_W + 1.0 { return Hab::Stream; }
-                if y < 2.6 && dx > 33.0 && bay(z) > 0.5 && zb > 18.0 { return Hab::Sand; }
-                return Hab::Edge;
+            let sd = coast(x, z);
+            if sd < 26.0 {
+                if y < 1.75 && mouth(x, z) > 0.25 && sd < 14.0 { return Hab::Wet; }
+                let b = sandy(x, z);
+                if b > 0.5 && sd < 17.0 && y < 2.3 { return Hab::Sand; }
+                if b <= 0.5 && sd < 8.0 && y < 2.4 { return Hab::Rocks; }
             }
-            if zb < 5.0 && dx < -ROAD_W - 1.0 { return Hab::Stream; }
-            if dx > -ROAD_W - 10.0 { Hab::Edge } else { Hab::Forest }
+            if road_d(x, z) < ROAD_W + 0.8 { return if town(x, z) { Hab::Park } else { Hab::Edge }; }
+            if stream_d(x, z) < 4.1 { return Hab::Stream; }
+            if town(x, z) || yard(x, z) > 0.5 { return Hab::Park; }
+            if road_d(x, z) < ROAD_W + 10.0 || sd < 26.0 { Hab::Edge } else { Hab::Forest }
         }
         1 => {
             if x > shore(z) - 31.0 { return if (z - 82.0).abs() < 8.5 && x > 46.0 { Hab::Rocks } else { Hab::Sand }; }

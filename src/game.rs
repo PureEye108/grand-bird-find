@@ -44,15 +44,25 @@ pub enum Use { Ride(usize), Leave, Trash(usize), Snare(usize), School, Road }
 /// scooter (0) or jeep (1)
 pub struct Car { pub kind: u8, pub pos: Vec3, pub yaw: f32, pub speed: f32, pub steer: f32, pub wheel: f32, pub tilt: Vec2 }
 
+/// drives by itself along `path` (the goal is the first point, as in Place::route)
+pub struct Pilot { pub path: Vec<Vec3>, pub stop: bool, stuck: f32 }
+
+impl Pilot { pub fn new(path: Vec<Vec3>) -> Pilot { Pilot { path, stop: false, stuck: 0.0 } } }
+
 pub struct Game {
+    pub pilot: Option<Pilot>,
     pub cars: Vec<Car>, pub drive: Option<usize>, pub trash: Vec<Vec3>, pub snares: Vec<Vec3>, free_look: f32, pub dial: Dial, turn_v: Vec2, stare: (usize, f32), cam_l: f32, cam_y: f32,
     pub place: Place, pub birds: Vec<Bird>, pub rng: Rng, pub hour: f32, pub month: usize, pub t: f32,
     pub pos: Vec3, pub yaw: f32, pub pitch: f32, pub body_yaw: f32, pub speed: f32, pub walk: f32, pub crouch: f32, /// 1 = lying on the ground
     pub flat: f32, pub bike: bool, pub view: View,
-    pub mm: f32, pub lens: usize, pub bino: usize, pub breath: f32, pub sway: Vec2, turn_rate: f32,
+    pub mm: f32, pub lens: usize, pub bino: usize, /// binoculars: 0 very wide .. 1 very near
+    pub near: f32, /// test mode: very fast, through trees and over water
+    pub fast: bool, pub breath: f32, pub sway: Vec2, turn_rate: f32,
     spawn_t: f32, call_gap: f32, step_t: f32, pub stuck: f32,
 }
 
+/// so many birds live around the player
+const CROWD: usize = 46;
 pub const EYE: f32 = 1.42;
 /// a bird is big enough when its length is this part of the picture height
 pub const BIG: f32 = 0.22;
@@ -60,10 +70,10 @@ pub const BIG: f32 = 0.22;
 impl Game {
     pub fn new(place: Place, seed: u32, hour: f32, month: usize) -> Game {
         let (pos, yaw) = place.start;
-        let mut g = Game { cars: vec![], drive: None, trash: vec![], snares: vec![], free_look: 0.0, dial: Dial { manual: false, sh: 3, ap: 3, iso: 2 }, turn_v: Vec2::ZERO, stare: (999, 0.0), cam_l: 4.0, cam_y: 0.0, place, birds: vec![], rng: Rng(seed | 1), hour, month, t: 0.0, pos, yaw, pitch: 0.0, body_yaw: yaw, speed: 0.0, walk: 0.0, crouch: 0.0, flat: 0.0, bike: false, view: View::Walk,
-            mm: 300.0, lens: 0, bino: 0, breath: 1.0, sway: Vec2::ZERO, turn_rate: 0.0, spawn_t: 0.0, call_gap: 2.0, step_t: 0.0, stuck: 0.0 };
+        let mut g = Game { pilot: None, cars: vec![], drive: None, trash: vec![], snares: vec![], free_look: 0.0, dial: Dial { manual: false, sh: 3, ap: 3, iso: 2 }, turn_v: Vec2::ZERO, stare: (999, 0.0), cam_l: 4.0, cam_y: 0.0, place, birds: vec![], rng: Rng(seed | 1), hour, month, t: 0.0, pos, yaw, pitch: 0.0, body_yaw: yaw, speed: 0.0, walk: 0.0, crouch: 0.0, flat: 0.0, bike: false, view: View::Walk,
+            mm: 300.0, lens: 0, bino: 0, near: 0.0, fast: false, breath: 1.0, sway: Vec2::ZERO, turn_rate: 0.0, spawn_t: 0.0, call_gap: 2.0, step_t: 0.0, stuck: 0.0 };
         // look along the way
-        let p = g.place.path.clone();
+        let p = if g.place.kind == 0 { vec![] } else { g.place.path.clone() };
         if let Some(n) = p.iter().filter(|q| q.z > pos.z + 6.0).min_by(|a, b| a.distance(pos).total_cmp(&b.distance(pos))) { g.yaw = Self::yaw_to(*n - pos); g.body_yaw = g.yaw; }
         g.park();
         g.fill();
@@ -73,14 +83,102 @@ impl Game {
     fn park(&mut self) {
         let k = self.place.kind;
         let v: Vec<(u8, f32, f32, f32)> = match k {
-            0 => vec![(0, road_x(-181.0) + 1.7, -181.0, -1.5), (1, road_x(-352.0) - 8.0, -353.0, 0.0), (0, road_x(48.0) + 1.7, 48.0, -1.5), (1, road_x(172.0) + 1.4, 172.0, -1.5), (0, road_x(310.0) + 1.7, 310.0, 1.6), (0, road_x(-430.0) + 1.7, -430.0, -1.5)],
+            0 => {
+                // beside the road: near the start, the school, the peak, the gate of each trail
+                let at = |kind: u8, x: f32, z: f32, k: f32| { let (p, d) = on_road(x, z); let s = vec3(-d.z, 0.0, d.x); let q = p + s * k; (kind, q.x, q.z, Self::yaw_to(d)) };
+                let s = school_at();
+                vec![at(0, -176.0, 258.0, -2.7), (1, s.x + 13.0, s.z + 9.0, 1.57), at(1, -92.0, 258.0, 2.8), at(0, -262.0, 290.0, 2.7), at(0, -222.0, -82.0, 2.7), at(0, -8.0, 70.0, -2.7), at(1, 60.0, 72.0, 2.8), at(0, 105.0, 243.0, 2.7), at(0, 275.0, 28.0, 2.7), at(0, 390.0, 100.0, 2.7), at(1, 500.0, 12.0, 2.8), at(0, 620.0, 35.0, 2.7), at(0, -495.0, 88.0, 2.7), at(0, -180.0, 125.0, 2.7), at(0, -115.0, -70.0, 2.7)]
+            }
             1 => vec![(0, 21.5, -14.0, -1.57), (1, 9.8, 16.0, 1.57), (0, 21.5, -240.0, -1.57), (1, 14.2, -330.0, -1.57), (0, 21.5, 236.0, -1.57), (0, -69.8, 140.0, 1.57)],
             _ => vec![(0, path_x(-219.0) + 2.6, -219.0, -1.3), (1, path_x(-246.0) - 6.0, -246.0, -0.6), (0, path_x(126.0) + 0.9, 126.0, -1.6), (0, path_x(300.0) + 0.9, 300.0, -1.6)],
         };
         self.cars = v.into_iter().map(|(kind, x, z, yaw)| Car { kind, pos: vec3(x, self.floor(x, z), z), yaw, speed: 0.0, steer: 0.0, wheel: 0.0, tilt: Vec2::ZERO }).collect();
         self.drive = None;
     }
-    pub fn door() -> Vec3 { vec3(road_x(SCHOOL) - 14.6, road_y(SCHOOL), SCHOOL) }
+    pub fn door() -> Vec3 { school_at() + Vec3::X * 6.4 }
+    /// the way for wheels from here to the road point nearest to the goal, last point first
+    pub fn plan(&self, x: f32, z: f32) -> Vec<Vec3> {
+        let k = self.place.kind;
+        let me = self.pos;
+        let at = |x: f32, z: f32| vec3(x, self.floor(x, z), z);
+        let mut v = vec![];
+        match k {
+            0 => { let (q, _) = on_road(x, z); let mut r = self.place.route(me, q, true); if r.len() > 1 { r.remove(0); } return r; }
+            1 => {
+                // three ways from north to south: road, beach walk, river walk; one crossing in the middle
+                let lines = [12.0f32, 26.5, -71.3];
+                let near = |x: f32| lines.iter().copied().min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs())).unwrap();
+                let (a, b, z) = (near(me.x), near(x), z.clamp(-434.0, 434.0));
+                let mut go = |x0: f32, z0: f32, x1: f32, z1: f32| { let n = ((x1 - x0).hypot(z1 - z0) / 2.5).ceil().max(1.0) as i32; for i in 0..=n { let t = i as f32 / n as f32; v.push(at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)); } };
+                if a == b { go(a, me.z.clamp(-434.0, 434.0), b, z); } else {
+                    let river = a < 0.0 || b < 0.0;
+                    let c = if river { 1.0 } else { (((me.z + 442.0 - 5.5) / 11.0).round() * 11.0 + 5.5 - 442.0).clamp(-420.0, 420.0) };
+                    go(a, me.z.clamp(-434.0, 434.0), a, c);
+                    if river {
+                        let w: Vec<Vec3> = ways(1)[2].p.clone();
+                        let w: Vec<Vec3> = if a < 0.0 { w } else { w.into_iter().rev().collect() };
+                        let (p, q) = (w[0], w[w.len() - 1]);
+                        go(a, c, p.x, p.z);
+                        for s in w.windows(2) { go(s[0].x, s[0].z, s[1].x, s[1].z); }
+                        go(q.x, q.z, b, c);
+                    } else { go(a, c, b, c); }
+                    go(b, c, b, z);
+                }
+            }
+            _ => {
+                let near = |x: f32, z: f32| (-145..=145).map(|i| i as f32 * 3.0).min_by(|a, b| (path_x(*a) - x).hypot(a - z).total_cmp(&(path_x(*b) - x).hypot(b - z))).unwrap();
+                let (mut a, b) = (near(me.x, me.z), near(x, z));
+                while (a - b).abs() > 2.6 { v.push(at(path_x(a), a)); a += 2.5 * (b - a).signum(); }
+                v.push(at(path_x(b), b));
+            }
+        }
+        v.reverse();
+        v
+    }
+    /// what the autopilot does now; true when it has arrived
+    pub fn pilot_step(&mut self, dt: f32) -> (Input, bool) {
+        let mut inp = Input::default();
+        let (Some(mut p), Some(i)) = (self.pilot.take(), self.drive) else { return (inp, false) };
+        let me = self.pos;
+        let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+        // forget what lies behind
+        let n = p.path.len();
+        let from = n.saturating_sub(14);
+        if let Some(k) = (from..n).min_by(|a, b| flat(p.path[*a], me).total_cmp(&flat(p.path[*b], me))) { p.path.truncate(k + 1); }
+        let left = p.path.windows(2).map(|w| flat(w[0], w[1])).sum::<f32>() + flat(me, *p.path.last().unwrap()) * 0.5;
+        let v = self.cars[i].speed;
+        if p.stop || left < 1.6 || (p.path.len() == 1 && left < 3.0) {
+            inp.mv.y = if v > 0.4 { -1.0 } else { 0.0 };
+            if v.abs() <= 0.4 { self.cars[i].speed = 0.0; return (inp, true); }
+            self.pilot = Some(p);
+            return (inp, false);
+        }
+        // a point some metres ahead, and how sharp the road turns until there
+        let ahead = |m: f32| { let mut l = 0.0; let mut q = *p.path.last().unwrap(); for w in p.path.windows(2).rev() { q = w[0]; l += flat(w[0], w[1]); if l > m { break; } } q };
+        let q = ahead(3.5 + v.max(0.0) * 0.42);
+        let to = |q: Vec3| wrap(Self::yaw_to(vec3(q.x - me.x, 0.0, q.z - me.z)) - self.cars[i].yaw);
+        let dy = to(q);
+        let mut bend = dy.abs();
+        for m in [8.0f32, 14.0, 20.0, 27.0] {
+            if m > 6.0 + v * 1.6 { break; }
+            let (a, b) = (ahead(m), ahead(m + 5.0));
+            if flat(a, b) > 1.0 { bend = bend.max(wrap(Self::yaw_to(vec3(b.x - a.x, 0.0, b.z - a.z)) - self.cars[i].yaw).abs() * 0.8); }
+        }
+        let want = (21.0 / (1.0 + bend * bend * 2.6)).clamp(4.0, 20.0).min(2.0 + left * 0.45);
+        if dy.abs() > 0.9 && v.abs() < 2.0 {
+            // facing the wrong way: turn on the spot
+            self.cars[i].yaw += dy.signum() * 1.9 * dt;
+            self.cars[i].speed *= 1.0 - (dt * 4.0).min(1.0);
+            p.stuck = 0.0;
+        } else {
+            inp.mv = vec2((-dy * 2.4).clamp(-1.0, 1.0), if dy.abs() > 0.9 { -0.8 } else { ((want - v) * 0.6).clamp(-0.8, 1.0) });
+            p.stuck = if v.abs() < 0.7 { p.stuck + dt } else { 0.0 };
+        }
+        // something is in the way: a little further along the road
+        if p.stuck > 2.2 { let q = ahead(5.0); let c = &mut self.cars[i]; c.pos = q; c.speed = 0.0; self.pos = q; p.stuck = 0.0; }
+        self.pilot = Some(p);
+        (inp, false)
+    }
     /// what the key E would do here
     pub fn usable(&self) -> Option<Use> {
         if let Some(i) = self.drive { return if self.cars[i].speed.abs() < 4.0 { Some(Use::Leave) } else { None }; }
@@ -90,13 +188,13 @@ impl Game {
         if let Some(i) = self.snares.iter().position(|p| near(*p) < 2.2) { return Some(Use::Snare(i)); }
         if let Some(i) = (0..self.cars.len()).filter(|i| near(self.cars[*i].pos) < if self.cars[*i].kind == 1 { 3.0 } else { 2.0 }).min_by(|a, b| near(self.cars[*a].pos).total_cmp(&near(self.cars[*b].pos))) { return Some(Use::Ride(i)); }
         if self.place.kind == 0 && near(Self::door()) < 4.2 { return Some(Use::School); }
-        if self.pos.z.abs() > SZ - 22.0 { return Some(Use::Road); }
+        if exits(self.place.kind).iter().any(|p| near(*p) < if self.place.kind == 0 { 14.0 } else { 26.0 } || (self.place.kind != 0 && (self.pos.z - p.z).abs() < 9.0)) { return Some(Use::Road); }
         None
     }
     /// good ground for wheels: 1 road, less on sand, grass and in the forest
     fn grip(&self) -> f32 {
         let (x, z) = (self.pos.x, self.pos.z);
-        let on = match self.place.kind { 0 => (x - road_x(z)).abs() < ROAD_W + 0.4, 1 => (7.6..16.4).contains(&x) || (23.5..29.5).contains(&x) || (-73.5..-69.0).contains(&x), _ => (x - path_x(z)).abs() < PATH_W + 0.4 };
+        let on = match self.place.kind { 0 => road_d(x, z) < ROAD_W + 0.4, 1 => (7.6..16.4).contains(&x) || (23.5..29.5).contains(&x) || (-73.5..-69.0).contains(&x), _ => (x - path_x(z)).abs() < PATH_W + 0.4 };
         if on { if self.place.kind == 2 { 0.7 } else { 1.0 } } else if way_d(self.place.kind, x, z) < 0.3 { 0.5 } else { 0.38 }
     }
     fn wheels(&mut self, dt: f32, inp: &Input, ev: &mut Vec<Ev>) {
@@ -106,7 +204,7 @@ impl Game {
         let c = &mut self.cars[i];
         let jeep = c.kind == 1;
         let (top, acc, rad) = if jeep { (19.0, 6.0, 1.0) } else { (14.0, 5.5, 0.45) };
-        let top = top * grip;
+        let top = if self.pilot.is_some() { 21.0 } else { top * grip };
         let gas = inp.mv.y.clamp(-1.0, 1.0);
         if gas > 0.0 { c.speed += acc * gas * (1.0 - c.speed / top).max(-1.5) * dt; } else if gas < 0.0 { c.speed += if c.speed > 0.3 { 13.0 } else { 3.5 * (1.0 + c.speed / 4.0).max(0.0) } * gas * dt; } else { c.speed *= 1.0 - (0.55 * dt).min(1.0); if c.speed.abs() < 0.15 { c.speed = 0.0; } }
         if c.speed > top { c.speed += (top - c.speed) * (dt * 1.5).min(1.0); }
@@ -119,14 +217,18 @@ impl Game {
         let nose = p + d * c.speed.signum() * if jeep { 1.7 } else { 0.9 };
         let (y0, y1) = (height(k, old.x, old.z), height(k, nose.x, nose.z));
         let run = vec2(nose.x - old.x, nose.z - old.z).length().max(0.1);
-        if y1 < water(k) + 0.02 || (y1 - y0) / run > 0.95 || (y1 - y0) / run < -1.1 { if c.speed.abs() > 2.0 { ev.push(Ev::Crash); } c.speed *= -0.15; p = old; }
+        // the autopilot stays on the road, nothing can stop it there
+        let sure = self.pilot.is_some();
+        if sure {} else if y1 < water(k) + 0.02 || (y1 - y0) / run > 0.95 || (y1 - y0) / run < -2.2 { if c.speed.abs() > 2.0 { ev.push(Ev::Crash); } c.speed *= -0.15; p = old; }
         let q = p;
-        self.place.push_out(&mut p, rad);
+        if !sure { self.place.push_out(&mut p, rad); }
         if q.distance(p) > 0.02 { let c = &mut self.cars[i]; let head = (q - p).normalize_or_zero().dot(d * c.speed.signum()); if head > 0.4 { if c.speed.abs() > 3.0 { ev.push(Ev::Crash); } c.speed *= 0.25; } else { c.speed *= 1.0 - (dt * 3.0).min(1.0); } }
         // cars do not go through each other
-        for j in 0..self.cars.len() { if j != i { let v = p - self.cars[j].pos; let l = vec2(v.x, v.z).length(); let m = rad + 0.9; if l < m && l > 0.01 { p.x += v.x / l * (m - l); p.z += v.z / l * (m - l); self.cars[i].speed *= 0.5; } } }
-        p.x = p.x.clamp(-SIZE + 8.0, SIZE - 8.0);
-        p.z = p.z.clamp(-SZ + 8.0, SZ - 8.0);
+        for j in 0..self.cars.len() { if j != i && !sure { let v = p - self.cars[j].pos; let l = vec2(v.x, v.z).length(); let m = rad + 0.9; if l < m && l > 0.01 { p.x += v.x / l * (m - l); p.z += v.z / l * (m - l); self.cars[i].speed *= 0.5; } } }
+        // wedged between trees or on a bank: after three seconds back to the road
+        if k == 0 && !sure && gas != 0.0 && self.cars[i].speed.abs() < 0.6 { self.stuck += dt; if self.stuck > 3.0 { self.stuck = 0.0; let (q, d) = on_road(p.x, p.z); p = q; self.pos = q; let c = &mut self.cars[i]; c.pos = q; c.speed = 0.0; if d.dot(Self::dir(c.yaw, 0.0)) < 0.0 { c.yaw = Self::yaw_to(-d); } else { c.yaw = Self::yaw_to(d); } } } else if self.cars[i].speed.abs() > 2.0 { self.stuck = 0.0; }
+        p.x = p.x.clamp(-sx(k) + 8.0, sx(k) - 8.0);
+        p.z = p.z.clamp(-sz(k) + 8.0, sz(k) - 8.0);
         let base = |x: f32, z: f32| self.floor(x, z);
         let r = vec3(-d.z, 0.0, d.x);
         let l = if jeep { 1.25 } else { 0.7 };
@@ -156,10 +258,13 @@ impl Game {
     pub fn fov(&self) -> f32 {
         match self.view {
             View::Walk => 56f32.to_radians(),
-            View::Bino => (BINOS[self.bino].field * 2.5).to_radians(),
+            // very wide to search, and the wheel brings far things near
+            View::Bino => { let f = BINOS[self.bino].field; let (a, b) = ((f * 5.8).min(48.0), 60.0 / BINOS[self.bino].mag); (a * (b / a).powf(self.near)).to_radians() }
             View::Camera => 2.0 * (12.0 / self.mm).atan(),
         }
     }
+    /// how far the binoculars can find a bird, metres
+    pub fn reach(&self) -> f32 { (BINOS[self.bino].mag * 40.0).min(430.0) }
     pub fn zoom_range(&self) -> (f32, f32) { let l = &LENSES[self.lens]; (l.mm0.max(50.0), l.mm1) }
 
     /// how likely this species is here now: month from the data, and the hour
@@ -168,7 +273,7 @@ impl Game {
     /// all birds in place at once (start, after a rest, after a journey)
     pub fn fill(&mut self) {
         self.birds.clear();
-        for _ in 0..110 { if self.birds.len() < 30 { self.spawn(true); } }
+        for _ in 0..160 { if self.birds.len() < CROWD { self.spawn(true); } }
     }
     pub fn free_perch(&mut self, sp: usize, dmin: f32, dmax: f32, from: Vec3) -> Option<usize> {
         let s = &SPECIES[sp];
@@ -176,7 +281,7 @@ impl Game {
             .filter(|i| {
                 let p = &self.place.perches[*i];
                 let d = p.pos.distance(from);
-                s.per.contains(&p.kind) && (p.kind == "soar" || (d > dmin && d < dmax)) && !self.birds.iter().any(|b| b.perch == *i || self.place.perches[b.perch].pos.distance(p.pos) < 1.2)
+                s.per.contains(&p.kind) && (d > dmin || p.kind == "soar") && d < dmax && !self.birds.iter().any(|b| b.perch == *i || self.place.perches[b.perch].pos.distance(p.pos) < 1.2)
                     // only where this species really lives
                     && fits(sp, p.hab) && (p.pos.y < 1.4 || self.place.kind == 2 || p.hab == crate::hab::Hab::Rocks || !matches!(s.id, "sandp" | "pond"))
             })
@@ -193,7 +298,7 @@ impl Game {
         let mut sp = 0;
         for (i, x) in w.iter().enumerate() { if *x > 0.0 { sp = i; r -= x; if r <= 0.0 { break; } } }
         let from = self.pos;
-        let Some(p) = self.free_perch(sp, if start { 14.0 } else { 34.0 }, if start { 260.0 } else { 170.0 }, from) else { return false };
+        let Some(p) = self.free_perch(sp, if start { 14.0 } else { 34.0 }, if start { 330.0 } else { 260.0 }, from) else { return false };
         let q = &self.place.perches[p];
         let (pos, open) = (q.pos, q.open);
         let soar = q.kind == "soar";
@@ -244,6 +349,7 @@ impl Game {
                 Some(Use::Ride(i)) => { self.drive = Some(i); self.bike = false; self.view = View::Walk; self.yaw = self.cars[i].yaw; self.free_look = 0.0; ev.push(Ev::Ride); }
                 Some(Use::Leave) => {
                     let i = self.drive.take().unwrap();
+                    self.pilot = None;
                     let c = &mut self.cars[i];
                     c.speed = 0.0;
                     let d = Self::dir(c.yaw, 0.0);
@@ -265,7 +371,7 @@ impl Game {
         self.life(dt, &mut ev);
         if self.view == View::Bino {
             let (c, d, tall) = (self.eye(), self.look(), (self.fov() * 0.5).tan());
-            let hit = (0..self.birds.len()).filter_map(|i| { let v = self.aim_point(i) - c; let z = v.dot(d); if z < 2.0 || z > 170.0 { return None; } let off = (v - d * z).length() / z / tall; if off < 0.30 && self.place.clear(c, c + v) { Some((i, off)) } else { None } }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
+            let hit = (0..self.birds.len()).filter_map(|i| { let v = self.aim_point(i) - c; let z = v.dot(d); if z < 2.0 || z > self.reach() { return None; } let off = (v - d * z).length() / z / tall; if off < 0.30 && self.place.clear(c, c + v) { Some((i, off)) } else { None } }).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
             match hit { Some(i) if self.stare.0 == i => self.stare.1 += dt, Some(i) => self.stare = (i, 0.0), None => self.stare = (999, 0.0) }
             if self.stare.1 > 0.7 { let i = self.stare.0; if self.birds[i].spotted <= 0.0 { ev.push(Ev::Spotted(self.birds[i].sp)); } self.birds[i].spotted = 150.0; }
         } else { self.stare = (999, 0.0); }
@@ -297,7 +403,7 @@ impl Game {
             }
             self.view = inp.view;
         }
-        if inp.zoom != 0.0 { let (a, b) = self.zoom_range(); self.mm = (self.mm * (1.0 + 0.10 * inp.zoom)).clamp(a, b); }
+        if self.view == View::Bino { self.near = (self.near + inp.zoom * 0.14).clamp(0.0, 1.0); } else if inp.zoom != 0.0 { let (a, b) = self.zoom_range(); self.mm = (self.mm * (1.0 + 0.10 * inp.zoom)).clamp(a, b); }
         let (a, b) = self.zoom_range();
         self.mm = self.mm.clamp(a, b);
         self.yaw = (self.yaw + inp.turn.x).rem_euclid(std::f32::consts::TAU);
@@ -319,7 +425,7 @@ impl Game {
         self.sway = vec2((t * 1.3).sin() * 0.7 + (t * 2.9 + 1.0).sin() * 0.3, (t * 1.7 + 2.0).sin() * 0.6 + (t * 3.7).sin() * 0.25) * amp;
 
         // walk
-        let top = if self.bike { 7.5 } else if inp.flat { 0.55 } else if self.view != View::Walk { 0.7 } else if inp.crouch { 1.1 } else if inp.run { 5.0 } else { 2.3 };
+        let top = if self.fast && self.view == View::Walk { if inp.run { 70.0 } else { 28.0 } } else if self.bike { 7.5 } else if inp.flat { 0.55 } else if self.view != View::Walk { 0.7 } else if inp.crouch { 1.1 } else if inp.run { 6.0 } else { 2.3 };
         let want = inp.mv.length().min(1.0) * top;
         self.speed += (want - self.speed) * (dt * if self.bike { 2.2 } else { 9.0 }).min(1.0);
         if inp.mv.length() > 0.05 {
@@ -341,10 +447,9 @@ impl Game {
             let ahead = old + d * 0.6;
             let ya = height(k, ahead.x, ahead.z);
             let blocked = ya < water(k) - 0.45 || (ya - y0) / 0.6 > 1.25;
-            if blocked { p = old; }
-            self.place.push_out(&mut p, 0.32);
-            p.x = p.x.clamp(-SIZE + 6.0, SIZE - 6.0);
-            p.z = p.z.clamp(-SZ + 6.0, SZ - 6.0);
+            if !self.fast { if blocked { p = old; } self.place.push_out(&mut p, 0.32); }
+            p.x = p.x.clamp(-sx(k) + 6.0, sx(k) - 6.0);
+            p.z = p.z.clamp(-sz(k) + 6.0, sz(k) - 6.0);
             let moved = vec2(p.x - old.x, p.z - old.z).length();
             self.stuck = if moved < self.speed * dt * 0.25 { self.stuck + dt } else { 0.0 };
             self.walk += moved * if self.bike { 1.0 } else { 2.6 };
@@ -359,7 +464,7 @@ impl Game {
     }
     pub fn floor(&self, x: f32, z: f32) -> f32 {
         let k = self.place.kind;
-        height(k, x, z).max(water(k) - 0.35).max(boards(k, x, z)) + if (k == 0 && (x - road_x(z)).abs() < ROAD_W) || (k == 1 && ((x - 12.0).abs() < 4.0 || (x - 26.5).abs() < 2.5)) { 0.05 } else { 0.0 }
+        height(k, x, z).max(water(k) - 0.35).max(boards(k, x, z)) + if (k == 0 && road_d(x, z) < ROAD_W) || (k == 1 && ((x - 12.0).abs() < 4.0 || (x - 26.5).abs() < 2.5)) { 0.05 } else { 0.0 }
     }
     /// camera behind the person: place and direction
     pub fn third(&self) -> (Vec3, Vec3) { self.behind(self.cam_l, self.cam_y) }
@@ -396,14 +501,15 @@ impl Game {
 
     /// how much a bird is afraid of what you do now
     pub fn noise(&self) -> f32 {
+        if self.fast { return 0.4; }
         let s = self.speed;
-        if self.drive.is_some() { if s > 0.5 { 2.3 } else { 1.1 } } else if self.bike && s > 0.3 { 1.9 } else if s > 3.0 { 1.75 } else if s > 1.4 { 1.0 } else if self.flat > 0.6 { if s > 0.2 { 0.42 } else { 0.34 } } else if s > 0.2 { if self.crouch > 0.5 { 0.62 } else { 0.8 } } else if self.crouch > 0.5 { 0.5 } else { 0.72 }
+        if self.drive.is_some() { if s > 8.0 { 1.15 } else if s > 0.5 { 0.85 } else { 0.6 } } else if self.bike && s > 0.3 { 1.9 } else if s > 3.0 { 1.75 } else if s > 1.4 { 1.0 } else if self.flat > 0.6 { if s > 0.2 { 0.42 } else { 0.34 } } else if s > 0.2 { if self.crouch > 0.5 { 0.62 } else { 0.8 } } else if self.crouch > 0.5 { 0.5 } else { 0.72 }
     }
 
     fn life(&mut self, dt: f32, ev: &mut Vec<Ev>) {
         self.call_gap -= dt;
         self.spawn_t -= dt;
-        if self.spawn_t < 0.0 { self.spawn_t = 2.0; if self.birds.len() < 30 { self.spawn(false); } }
+        if self.spawn_t < 0.0 { self.spawn_t = 2.0; if self.birds.len() < CROWD { self.spawn(false); } }
         let noise = self.noise();
         let me = self.pos + Vec3::Y;
         let mut fly = vec![];
@@ -433,7 +539,7 @@ impl Game {
                     if b.alarm > 0.55 { b.head_to = wrap(Self::yaw_to(me - b.pos) - b.yaw).clamp(-1.4, 1.4); }
                     b.head += (b.head_to - b.head) * (dt * 14.0).min(1.0);
                     b.bob = match s.id { "gwag" | "sandp" => (self.t * 7.0 + b.seed).sin().max(0.0) * 0.16, _ => 0.0 };
-                    if d > 215.0 && b.t > 20.0 { gone.push(i); }
+                    if d > 360.0 && b.t > 20.0 { gone.push(i); }
                     else if ch <= 0.0 { if d > 30.0 { gone.push(i); } else { home.push(i); } }
                     else if d < away && b.t > 0.7 { fly.push((i, true)); }
                     else if b.t > b.stay && d > away * 1.6 { fly.push((i, false)); }
@@ -479,7 +585,7 @@ impl Game {
                     b.state = State::Soar { a };
                     b.pos = c + vec3(a.cos() * 34.0, (a * 0.37).sin() * 5.0, a.sin() * 34.0);
                     b.yaw = Self::yaw_to(vec3(-a.sin(), 0.0, a.cos()));
-                    if ch <= 0.0 { gone.push(i); }
+                    if ch <= 0.0 || c.distance(me) > 420.0 { gone.push(i); }
                 }
             }
             let b = &mut self.birds[i];
@@ -515,6 +621,13 @@ impl Game {
         // at night the red lamp gives a little light
         let e = if day <= 0.0 { 8.0 } else { 8.0 + 6.5 * day.powf(0.42) };
         e - match self.here() { crate::hab::Hab::Forest | crate::hab::Hab::Stream => 2.0, crate::hab::Hab::Edge | crate::hab::Hab::Park => 0.7, _ => 0.0 }
+    }
+    /// what the camera shows: time, hole, ISO. In auto mode it chooses by itself.
+    pub fn values(&self) -> (f32, f32, f32) {
+        if self.dial.manual { return (SHUTTER[self.dial.sh], self.stop(), ISO[self.dial.iso]); }
+        let (sh, f) = (500.0f32, LENSES[self.lens].f);
+        let want = (f * f * sh).log2() - self.ev();
+        (sh, f, ISO.iter().copied().min_by(|a, b| ((a / 100.0).log2() - want).abs().total_cmp(&((b / 100.0).log2() - want).abs())).unwrap())
     }
     pub fn stop(&self) -> f32 { STOPS[self.dial.ap].max(LENSES[self.lens].f) }
     /// too bright (+) or too dark (-), in steps

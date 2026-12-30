@@ -4,7 +4,7 @@ use crate::hab::{fits, info, life, Hab, HABS};
 use crate::land::*;
 use crate::map;
 use crate::mission::*;
-use crate::place::{path_x, road_x, SZ};
+
 
 pub const HINTS: u32 = 9;
 const PALE: Color = Color::new(0.90, 0.95, 0.85, 1.0);
@@ -64,15 +64,16 @@ impl App {
         if self.g.place.kind != 0 { return; }
         match self.mission().map(|m| &m.what) {
             Some(Goal::Trash(n)) => {
-                let w = &ways(0)[1].p;
+                let w = &trail("beach").p;
                 for i in 0..(n + 4 - self.s.mcnt.min(*n)) as usize {
                     let p = w[(4 + i * (w.len() - 8) / 12).min(w.len() - 1)];
-                    let (x, z) = (p.x + [-3.5, 2.2, -1.2, 3.4, -5.0, 1.0][i % 6], p.z + (i as f32 * 1.7).sin() * 2.0);
+                    let q = p + seaward(p.x, p.z) * [-3.5, 2.2, -1.2, 3.4, -5.0, 1.0][i % 6];
+                    let (x, z) = (q.x, q.z);
                     self.g.trash.push(vec3(x, self.g.floor(x, z), z));
                 }
             }
             Some(Goal::Snare(n)) => {
-                let w: Vec<Vec3> = ways(0)[5].p.iter().chain(ways(0)[7].p.iter()).copied().filter(|p| p.x < road_x(p.z) - 16.0).collect();
+                let w: Vec<Vec3> = trail("bamboo").p.iter().copied().filter(|p| road_d(p.x, p.z) > 14.0).collect();
                 for i in 0..(n + 2 - self.s.mcnt.min(*n)) as usize {
                     let k = 6 + i * (w.len() - 12) / 7;
                     let d = (w[k + 1] - w[k]).normalize();
@@ -122,7 +123,7 @@ impl App {
         let m = self.mission()?;
         let me = self.g.pos;
         let near = |v: &[Vec3]| v.iter().copied().min_by(|a, b| a.distance(me).total_cmp(&b.distance(me)));
-        if let Some(p) = m.place { if p != self.g.place.kind { let z = SZ - 14.0; let z = if me.z < 0.0 { -z } else { z }; return Some(vec3(match self.g.place.kind { 0 => road_x(z), 1 => 12.0, _ => path_x(z) }, me.y, z)); } }
+        if let Some(p) = m.place { if p != self.g.place.kind { return near(&exits(self.g.place.kind)); } }
         match m.what {
             Goal::School(2) if self.s.found() < 15 => None,
             Goal::School(_) => Some(Game::door()),
@@ -307,13 +308,14 @@ impl App {
         if touch { ui.hot(48.0, 220.0, 2.0 * r + 20.0, 2.0 * r + 60.0, 21); }
         ui.dot(cx, cy + 5.0, r + 12.0, a(INK, 0.16));
         ui.dot(cx, cy, r + 9.0, CREAM);
-        map::round(&self.map.tex, vec2(cx * s, cy * s), r * s, vec2(g.pos.x, g.pos.z), g.yaw, m);
+        map::round(g.place.kind, &self.map.tex, vec2(cx * s, cy * s), r * s, vec2(g.pos.x, g.pos.z), g.yaw, m);
         let put = |p: Vec3, edge: bool| -> Option<(f32, f32)> {
             let mut q = map::to_screen(vec2(p.x - g.pos.x, p.z - g.pos.z), g.yaw) * (r / m);
             let l = q.length();
             if l > r - 12.0 { if !edge { return None; } q *= (r - 12.0) / l; }
             Some((cx + q.x, cy + q.y))
         };
+        for p in &self.gps.0 { if let Some((x, y)) = put(*p, false) { ui.dot(x, y, 3.6, RED); } }
         for (i, c) in g.cars.iter().enumerate() { if g.drive != Some(i) { if let Some((x, y)) = put(c.pos, false) { ui.dot(x, y, 11.0, CREAM); self.i_wheels(x, y, 15.0, c.kind); } } }
         if g.place.kind == 0 { if let Some((x, y)) = put(Game::door() - Vec3::X * 6.0, false) { ui.dot(x, y, 14.0, CREAM); ui.i_book(x, y, 19.0); } }
         if self.s.help {
@@ -348,21 +350,41 @@ impl App {
         let ui = &self.ui;
         let s = ui.s();
         ui.card(x - 10.0, y - 10.0, w + 20.0, h + 20.0, 24.0, CREAM);
-        // cut the empty sides: only x from -220 to 180 is interesting
-        let (x0, x1) = ([-200.0, -150.0, -150.0][self.g.place.kind], [150.0, 160.0, 150.0][self.g.place.kind]);
-        let (u0, u1) = (map::uv(x0, 0.0).x, map::uv(x1, 0.0).x);
+        let k_ = self.g.place.kind;
+        // which part of the place: all of it, or for a tall sheet of Son Tra the part around you
+        let (x0, x1) = if k_ > 0 { ([0.0, -150.0, -150.0][k_], [0.0, 160.0, 150.0][k_]) } else if w > h { (-720.0, 720.0) } else { let half = 360.0 * w / h; let c = self.g.pos.x.clamp(-720.0 + half, 720.0 - half); (c - half, c + half) };
+        let (u0, u1) = (map::uv(k_, x0, 0.0).x, map::uv(k_, x1, 0.0).x);
         map::sheet(&self.map.tex, x * s, y * s, w * s, h * s, (u0, 0.0, u1 - u0, 1.0));
-        let at = |p: Vec2| { let q = map::uv(p.x, p.y); (x + (q.x - u0) / (u1 - u0) * w, y + q.y * h) };
-        for (h_, p) in &self.map.spots { let (a_, b_) = at(*p); ui.dot(a_, b_, 21.0, INK); ui.dot(a_, b_, 18.0, CREAM); ui.mid(&(*h_ as usize + 1).to_string(), a_, b_ + 10.0, 27.0, INK, true); }
+        let at = |p: Vec2| { let q = map::uv(k_, p.x, p.y); (x + (q.x - u0) / (u1 - u0) * w, y + q.y * h) };
+        let inside = |q: (f32, f32)| q.0 > x + 8.0 && q.0 < x + w - 8.0;
+        // the way to the goal
+        if me { for p in self.gps.0.iter().step_by(3) { let q = at(vec2(p.x, p.z)); if inside(q) { ui.dot(q.0, q.1, 4.5, RED); } } }
+        let small = if k_ == 0 { 0.72 } else { 1.0 };
+        if me { for c in &self.g.cars { let (a_, b_) = at(vec2(c.pos.x, c.pos.z)); if !inside((a_ + 10.0, b_)) { continue; } ui.dot(a_ + 14.0 * small, b_, 13.0 * small, CREAM); self.i_wheels(a_ + 14.0 * small, b_, 18.0 * small, c.kind); } }
+        // real names on the map
+        if k_ == 0 && w > h { for (i, (n, p)) in real().names.iter().enumerate() {
+            let (a_, b_) = at(*p);
+            let tx = n[self.s.lang].split(" (").next().unwrap();
+            let z = 17.5;
+            let tw = ui.width(tx, z, true);
+            // left or right of the point, so that no two names meet
+            let left = [0usize, 6].contains(&i) || a_ + tw + 16.0 > x + w;
+            let dy = [0.0, 0.0, 0.0, 0.0, -20.0, 0.0, 0.0, -2.0, 4.0, 0.0, -14.0, 14.0, -14.0, 18.0][i];
+            let tx0 = if left { a_ - tw - 15.0 } else { a_ + 9.0 };
+            ui.rr(tx0 - 4.0, b_ - 11.0 + dy, tw + 10.0, 22.0, 9.0, a(CREAM, 0.80));
+            ui.text(tx, tx0 + 1.0, b_ + 6.0 + dy, z, INK, true);
+            ui.dot(a_, b_, 6.5, CREAM);
+            ui.dot(a_, b_, 4.5, RED);
+        } }
+        for (h_, p) in &self.map.spots { let (a_, b_) = at(*p); if !inside((a_, b_)) { continue; } let q = if k_ == 0 && w > h { 0.8 } else { 1.0 }; ui.dot(a_, b_, 21.0 * q, INK); ui.dot(a_, b_, 18.0 * q, CREAM); ui.mid(&(*h_ as usize + 1).to_string(), a_, b_ + 10.0 * q, 27.0 * q, INK, true); }
         if me {
-            for c in &self.g.cars { let (a_, b_) = at(vec2(c.pos.x, c.pos.z)); ui.dot(a_ + 14.0, b_, 13.0, CREAM); self.i_wheels(a_ + 14.0, b_, 18.0, c.kind); }
-            if let Some(t_) = self.target() { let (a_, b_) = at(vec2(t_.x, t_.z)); self.flag(a_, b_, 38.0); }
+            if let Some(t_) = self.target() { let (a_, b_) = at(vec2(t_.x, t_.z)); if inside((a_, b_)) { self.flag(a_, b_, 38.0); } }
             let g = &self.g;
             let (a_, b_) = at(vec2(g.pos.x, g.pos.z));
             let f = Game::dir(g.yaw, 0.0);
             self.arrow(a_, b_, 17.0, f.x.atan2(-f.z));
         }
-        if self.g.place.kind == 0 { let (a_, b_) = at(vec2(road_x(SCHOOL) - 24.0, SCHOOL)); ui.dot(a_, b_, 20.0, CREAM); ui.i_book(a_, b_, 28.0); }
+        if self.g.place.kind == 0 { let q = school_at(); let (a_, b_) = at(vec2(q.x, q.z)); if inside((a_, b_)) { ui.dot(a_, b_, 17.0, CREAM); ui.i_book(a_, b_, 24.0); } }
         ui.dot(x + w - 36.0, y + 38.0, 24.0, INK);
         ui.mid("N", x + w - 36.0, y + 40.0, 26.0, CREAM, true);
         ui.tri([(x + w - 36.0, y + 2.0), (x + w - 46.0, y + 17.0), (x + w - 26.0, y + 17.0)], INK);
@@ -371,31 +393,59 @@ impl App {
         let (w, l) = (self.ui.w(), self.s.lang);
         self.ui.veil(0.80);
         let k_ = self.g.place.kind;
-        let (mh, mw) = (980.0, 560.0);
-        self.sheet(60.0, 50.0, mw, mh, true);
-        let x = 60.0 + mw + 44.0;
-        let rw = w - 60.0 - x;
-        let ui = &self.ui;
-        ui.text(&format!("{} · {}", t(l, &format!("p{k_}")), t(l, &format!("c{k_}"))), x, 88.0, 46.0, INK, true);
-        ui.text(t(l, "map_t"), x, 126.0, 27.0, SOFT, false);
         let all: Vec<usize> = (0..SPECIES.len()).filter(|i| SPECIES[*i].month[k_].iter().any(|m| *m > 0.0)).collect();
+        // x, y, width, height of the card of each habitat
         let n = self.map.spots.len().max(1);
-        let rh = (820.0 / n as f32).min(170.0);
+        let (x, cards): (f32, Vec<[f32; 4]>) = if k_ == 0 {
+            let mw = (w - 120.0 - 420.0).min(1130.0);
+            self.sheet(60.0, 50.0, mw, mw * 0.5, true);
+            let y0 = 50.0 + mw * 0.5 + 24.0;
+            let (cw, ch) = ((w - 120.0 - 48.0) / 4.0, ((966.0 - y0) / 2.0).min(190.0));
+            (60.0 + mw + 36.0, (0..n).map(|q| [60.0 + (q % 4) as f32 * (cw + 16.0), y0 + (q / 4) as f32 * ch, cw, ch - 12.0]).collect())
+        } else {
+            self.sheet(60.0, 50.0, 560.0, 980.0, true);
+            let x = 60.0 + 560.0 + 44.0;
+            let rh = (820.0 / n as f32).min(170.0);
+            (x, (0..n).map(|q| [x, 152.0 + q as f32 * rh, w - 60.0 - x, rh - 12.0]).collect())
+        };
+        let ui = &self.ui;
+        ui.text(t(l, &format!("p{k_}")), x, 88.0, 46.0, INK, true);
+        let y = if k_ == 0 { ui.para(t(l, "real_map"), x, 134.0, w - 60.0 - x, 27.0, INK, false, 9) + 20.0 } else { 126.0 };
+        ui.para(t(l, "map_t"), x, y, w - 60.0 - x, 27.0, SOFT, false, 4);
         for (q, (h, _)) in self.map.spots.clone().iter().enumerate() {
-            let y = 152.0 + q as f32 * rh;
+            let [x, y, rw, rh] = cards[q];
             let ui = &self.ui;
-            ui.card(x, y, rw, rh - 12.0, 26.0, CREAM);
-            ui.rr(x + 12.0, y + 12.0, 60.0, rh - 36.0, 18.0, map::col(*h));
-            ui.dot(x + 42.0, y + (rh - 12.0) * 0.5, 22.0, CREAM);
-            ui.mid(&(*h as usize + 1).to_string(), x + 42.0, y + (rh - 12.0) * 0.5 + 10.0, 29.0, INK, true);
-            ui.text(info(*h).name[l], x + 92.0, y + 42.0, 31.0, INK, true);
+            ui.card(x, y, rw, rh, 26.0, CREAM);
+            ui.rr(x + 10.0, y + 12.0, 56.0, rh - 24.0, 18.0, map::col(*h));
+            ui.dot(x + 38.0, y + rh * 0.5, 22.0, CREAM);
+            ui.mid(&(*h as usize + 1).to_string(), x + 38.0, y + rh * 0.5 + 10.0, 29.0, INK, true);
+            let z = if k_ == 0 { 27.0 } else { 31.0 };
+            ui.text(info(*h).name[l], x + 80.0, y + 38.0, z, INK, true);
             let v: Vec<usize> = all.iter().copied().filter(|i| fits(*i, *h)).collect();
             let names: Vec<&str> = v.iter().map(|i| SPECIES[*i].name[l]).collect();
-            ui.para(&names.join(", "), x + 92.0, y + if rh > 130.0 { 74.0 } else { 67.0 }, rw - 116.0, if rh > 130.0 { 23.0 } else { 20.0 }, SOFT, false, if rh > 130.0 { 3 } else { 2 });
+            let tx = names.join(", ");
+            // the letters get smaller until everything has room
+            let mut z = 23.0;
+            let lines = |z: f32| ((rh - 56.0) / (z * 1.28)).floor().max(1.0);
+            while z > 13.0 && ui.width(&tx, z, false) > (rw - 110.0) * lines(z) * 0.84 { z -= 0.5; }
+            ui.para(&tx, x + 80.0, y + 46.0 + z, rw - 96.0, z, SOFT, false, lines(z) as usize);
         }
         let ui = &self.ui;
         let back = ui.pill(w - 60.0 - 300.0, 984.0, 300.0, 74.0, t(l, "back"), SUN, 36.0);
-        let m = ui.pill(x, 984.0, 300.0, 74.0, t(l, "missions"), BLUE, 34.0);
+        // on wheels: a click on the map starts the autopilot. Test mode on foot: a click puts you there
+        let wheels = self.g.drive.is_some();
+        if (self.test || wheels) && self.st > 0.3 {
+            let (mw, mh, x0, x1) = if k_ == 0 { let m = (w - 120.0 - 420.0).min(1130.0); (m, m * 0.5, -720.0, 720.0) } else { (560.0, 980.0, -150.0, [0.0, 160.0, 150.0][k_]) };
+            let tx = if wheels { t(l, "ap_click") } else { "TEST: click = go there" };
+            let z = (26.0 * (mw - 150.0) / ui.width(tx, 26.0, true)).min(26.0);
+            ui.rr(76.0, 62.0, ui.width(tx, z, true) + 40.0, 42.0, 18.0, SUN);
+            ui.text(tx, 96.0, 92.0, z, INK, true);
+            let mut go = None;
+            if let (true, Some(q)) = (wheels, self.target()) { let bw = 480.0f32.min(w - 60.0 - 300.0 - 380.0 - 40.0).max(260.0); let bx = if k_ == 0 { 380.0 } else { x }; let y = if k_ == 0 { 984.0 } else { 900.0 }; if ui.pill(bx, y, bw, 74.0, t(l, "ap_mis"), SUN, 30.0) { go = Some((q.x, q.z)); } }
+            if ui.hit(60.0, 50.0, mw, mh) && ui.click { let (u, v) = ((ui.m.0 - 60.0) / mw, (ui.m.1 - 50.0) / mh); go = Some((x0 + u * (x1 - x0), (v * 2.0 - 1.0) * crate::place::sz(k_))); }
+            if let Some((x, z)) = go { if wheels { self.fly_to(x, z); } else { self.jump(x, z); } self.au.play("click", 0.5); self.go(Scr::Play); return; }
+        }
+        let m = ui.pill(if k_ == 0 { 60.0 } else { x }, 984.0, 300.0, 74.0, t(l, "missions"), BLUE, 34.0);
         if m { self.au.play("click", 0.5); self.from = Scr::Play; self.go(Scr::Missions); return; }
         if back || (self.st > 0.2 && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::M))) { self.au.play("click", 0.5); let f = self.from; self.go(f); }
     }
@@ -526,6 +576,16 @@ impl App {
         match p {
             0 => { ui.dot(x, y - 0.36 * u, 0.13 * u, c); ui.rr(x - 0.13 * u, y - 0.20 * u, 0.26 * u, 0.36 * u, 0.09 * u, c); ui.rr(x - 0.12 * u, y + 0.10 * u, 0.10 * u, 0.38 * u, 0.04 * u, c); ui.rr(x + 0.02 * u, y + 0.10 * u, 0.10 * u, 0.38 * u, 0.04 * u, c); }
             1 => { ui.dot(x + 0.12 * u, y - 0.16 * u, 0.13 * u, c); ui.tri([(x - 0.20 * u, y + 0.24 * u), (x + 0.02 * u, y - 0.06 * u), (x + 0.20 * u, y + 0.06 * u)], c); ui.tri([(x - 0.20 * u, y + 0.24 * u), (x + 0.20 * u, y + 0.06 * u), (x - 0.02 * u, y + 0.34 * u)], c); ui.rr(x - 0.02 * u, y + 0.16 * u, 0.26 * u, 0.10 * u, 0.04 * u, c); ui.rr(x + 0.14 * u, y + 0.16 * u, 0.10 * u, 0.32 * u, 0.04 * u, c); ui.rr(x - 0.20 * u, y + 0.38 * u, 0.28 * u, 0.10 * u, 0.04 * u, c); }
+            // running: body leans forward, long steps
+            3 => {
+                let bar = |a: (f32, f32), b: (f32, f32), t: f32| { let (ax, ay, bx, by) = (x + a.0 * u, y + a.1 * u, x + b.0 * u, y + b.1 * u); let l = (bx - ax).hypot(by - ay).max(0.01); let (nx, ny) = (-(by - ay) / l * t * u * 0.5, (bx - ax) / l * t * u * 0.5); ui.tri([(ax + nx, ay + ny), (ax - nx, ay - ny), (bx - nx, by - ny)], c); ui.tri([(ax + nx, ay + ny), (bx - nx, by - ny), (bx + nx, by + ny)], c); ui.dot(ax, ay, t * u * 0.5, c); ui.dot(bx, by, t * u * 0.5, c); };
+                ui.dot(x + 0.17 * u, y - 0.36 * u, 0.13 * u, c);
+                bar((0.06, -0.16), (-0.04, 0.10), 0.20);
+                bar((-0.04, 0.12), (0.18, 0.22), 0.11); bar((0.18, 0.22), (0.12, 0.44), 0.10);
+                bar((-0.04, 0.12), (-0.16, 0.30), 0.11); bar((-0.16, 0.30), (-0.40, 0.28), 0.10);
+                bar((0.08, -0.15), (0.24, 0.02), 0.08); bar((0.24, 0.02), (0.38, -0.08), 0.08);
+                bar((0.04, -0.15), (-0.20, -0.10), 0.08); bar((-0.20, -0.10), (-0.26, 0.08), 0.08);
+            }
             _ => { ui.dot(x + 0.36 * u, y + 0.08 * u, 0.13 * u, c); ui.rr(x - 0.12 * u, y + 0.10 * u, 0.36 * u, 0.22 * u, 0.09 * u, c); ui.rr(x - 0.48 * u, y + 0.18 * u, 0.42 * u, 0.12 * u, 0.05 * u, c); ui.rr(x + 0.20 * u, y + 0.24 * u, 0.26 * u, 0.08 * u, 0.03 * u, c); }
         }
     }
@@ -545,7 +605,7 @@ impl App {
                 if d < 5.0 { continue; }
                 if let Some((x, y)) = on(p + Vec3::Y * 0.25) {
                     if x < 20.0 || x > w - 20.0 || y < 60.0 || y > 1040.0 { continue; }
-                    if g.view == V::Bino && (x - w * 0.5).hypot(y - 540.0) > 440.0 { continue; }
+                    if g.view == V::Bino && ((x - w * 0.5).abs() > w * 0.5 - 170.0 || (y - 540.0).abs() > 410.0) { continue; }
                     let nm = if self.s.seen[b.sp].0 > 0 { SPECIES[b.sp].name[l] } else { "?" };
                     let tx = format!("{nm}  {} m", d.round());
                     let bw = ui.width(&tx, 22.0, true) + 56.0;
@@ -558,45 +618,65 @@ impl App {
             }
         }
         if g.view == V::Bino {
+            // small rings: something with feathers sits there. Rest on it or turn the wheel to see what it is.
+            if self.s.help { for (i, b) in g.birds.iter().enumerate() {
+                let p = g.aim_point(i);
+                if b.spotted > 0.0 || p.distance(g.eye()) > g.reach() { continue; }
+                if let Some((x, y)) = on(p) { if (x - w * 0.5).abs() < w * 0.5 - 150.0 && (y - 540.0).abs() < 420.0 && (p - g.eye()).dot(g.look()) > 0.0 && g.place.clear(g.eye(), p) { let r = 24.0 + 3.0 * (g.t * 3.0 + b.seed).sin(); ui.arc(x, y, r, 3.5, 0.0, 3.1416, a(SUN, 0.9)); ui.arc(x, y, r, 3.5, 3.1416, 6.2832, a(SUN, 0.9)); } }
+            } }
             let q = g.staring();
             ui.arc(w * 0.5, 540.0, 60.0, 5.0, 0.0, 6.2832, a(CREAM, 0.45));
             if q > 0.0 { ui.arc(w * 0.5, 540.0, 60.0, 9.0, -1.5708, -1.5708 + 6.2832 * q * 0.5, SUN); ui.arc(w * 0.5, 540.0, 60.0, 9.0, -1.5708 + 6.2832 * q * 0.5, -1.5708 + 6.2832 * q, SUN); }
-            let nm = BINOS[g.bino].name;
-            let bw = ui.width(nm, 24.0, true) + 50.0;
-            ui.rr(w * 0.5 - bw * 0.5, 1016.0, bw, 42.0, 20.0, a(CREAM, 0.85));
-            ui.mid(nm, w * 0.5, 1045.0, 24.0, INK, true);
+            // from very wide to very near
+            let nm = format!("{}   {} m", BINOS[g.bino].name.split(" (").next().unwrap(), g.reach().round());
+            let bw = ui.width(&nm, 24.0, true) + 330.0;
+            let x0 = w * 0.5 - bw * 0.5;
+            ui.rr(x0, 1018.0, bw, 46.0, 22.0, a(CREAM, 0.92));
+            ui.text(&nm, x0 + 24.0, 1049.0, 24.0, INK, true);
+            let (bx, bl) = (x0 + bw - 226.0, 150.0);
+            ui.arc(bx - 22.0, 1041.0, 9.0, 3.5, 0.0, 6.2832, INK);
+            ui.rr(bx, 1036.0, bl, 9.0, 4.0, a(INK, 0.18));
+            ui.dot(bx + bl * g.near, 1040.5, 12.0, SUN);
+            ui.arc(bx + bl + 28.0, 1041.0, 14.0, 3.5, 0.0, 6.2832, INK);
         }
-        if g.view == V::Camera && self.s.cam {
+        if g.view == V::Camera {
+            // the settings stand inside the frame, as in a real camera
             let d = g.dial;
-            let (x0, y) = (w * 0.5 - 520.0, 44.0);
-            if !d.manual {
-                let tx = t(l, "autom");
-                let bw = ui.width(tx, 27.0, true) + 60.0;
-                ui.card(w * 0.5 - bw * 0.5, y, bw, 58.0, 28.0, a(CREAM, 0.90));
-                ui.mid(tx, w * 0.5, y + 38.0, 27.0, INK, true);
-                ui.hot(w * 0.5 - bw * 0.5 - 20.0, y - 20.0, bw + 40.0, 110.0, 35);
-                return;
-            }
-            ui.card(x0, y, 1040.0, 104.0, 36.0, a(CREAM, 0.94));
-            let v = [format!("1/{}", crate::game::SHUTTER[d.sh]), format!("f/{}", g.stop()), format!("ISO {}", crate::game::ISO[d.iso])];
+            let (sh, f, iso) = g.values();
+            let bw = 1240.0f32.min(w - 160.0);
+            let k = bw / 1240.0;
+            let (x0, y, h) = (w * 0.5 - bw * 0.5, 944.0, 86.0);
+            ui.rr(x0, y, bw, h, 24.0, Color::new(0.06, 0.09, 0.09, 0.80));
+            let at = |v: f32| x0 + v * k;
+            // auto or manual
+            ui.rr(at(14.0), y + 14.0, 116.0 * k, h - 28.0, 18.0, if d.manual { SUN } else { a(TURQ, 0.95) });
+            ui.mid(t(l, if d.manual { "man_s" } else { "auto_s" }), at(72.0), y + 54.0, 27.0 * k, INK, true);
+            if self.s.cam { ui.hot(at(4.0), y - 12.0, 136.0 * k, h + 24.0, 35); }
+            let v = [format!("1/{sh}"), format!("f/{f}"), format!("ISO {iso}")];
             for i in 0..3 {
-                let x = x0 + 16.0 + i as f32 * 206.0;
-                ui.rr(x, y + 12.0, 196.0, 80.0, 24.0, if self.pick == i { SUN } else { a(INK, 0.07) });
-                ui.hot(x, y - 10.0, 196.0, 124.0, 30 + i as u8);
-                ui.mid(t(l, ["cam0", "cam1", "cam2"][i]), x + 98.0, y + 38.0, 20.0, if self.pick == i { INK } else { SOFT }, true);
-                ui.mid(&v[i], x + 98.0, y + 77.0, 36.0, INK, true);
-                if self.pick == i { for s in [-1.0f32, 1.0] { let cy = y + 52.0; ui.tri([(x + 98.0 + s * 84.0 - 8.0, cy + 3.0 * s), (x + 98.0 + s * 84.0 + 8.0, cy + 3.0 * s), (x + 98.0 + s * 84.0, cy - 11.0 * s)], INK); } }
+                let x = at(144.0 + i as f32 * 172.0);
+                let on = d.manual && self.pick == i;
+                if on { ui.rr(x, y + 7.0, 164.0 * k, h - 14.0, 18.0, SUN); }
+                if d.manual && self.s.cam { ui.hot(x, y - 12.0, 164.0 * k, h + 24.0, 30 + i as u8); }
+                ui.mid(t(l, ["cam0", "cam1", "cam2"][i]), x + 82.0 * k, y + 30.0, 18.0 * k, if on { INK } else { a(CREAM, 0.75) }, true);
+                ui.mid(&v[i], x + 82.0 * k, y + 65.0, 32.0 * k, if on { INK } else { CREAM }, true);
+                if on { for s in [-1.0f32, 1.0] { let (cx, cy) = (x + 82.0 * k + s * 70.0 * k, y + 43.0); ui.tri([(cx - 7.0, cy + 3.0 * s), (cx + 7.0, cy + 3.0 * s), (cx, cy - 10.0 * s)], INK); } }
             }
             // light meter: words as well as the mark
-            let (mx, mw) = (x0 + 650.0, 360.0);
-            ui.hot(mx, y - 10.0, mw, 124.0, 35);
+            let (mx, mw) = (at(672.0), 250.0 * k);
             let o = g.over().clamp(-3.0, 3.0);
-            ui.rr(mx + mw * 0.5 - mw / 6.0, y + 24.0, mw / 3.0, 26.0, 8.0, a(LEAF, 0.45));
-            for i in -3..=3 { let x = mx + mw * 0.5 + i as f32 * mw / 6.2; ui.rr(x - 2.0, y + if i == 0 { 20.0 } else { 28.0 }, 4.0, if i == 0 { 34.0 } else { 18.0 }, 2.0, INK); }
+            ui.rr(mx + mw * 0.5 - mw / 6.0, y + 20.0, mw / 3.0, 22.0, 7.0, a(LEAF, 0.75));
+            for i in -3..=3 { let x = mx + mw * 0.5 + i as f32 * mw / 6.2; ui.rr(x - 1.5, y + if i == 0 { 16.0 } else { 23.0 }, 3.0, if i == 0 { 30.0 } else { 16.0 }, 1.5, CREAM); }
             let x = mx + mw * 0.5 + o * mw / 6.2;
-            ui.tri([(x - 12.0, y + 14.0), (x + 12.0, y + 14.0), (x, y + 34.0)], RED);
+            ui.tri([(x - 10.0, y + 10.0), (x + 10.0, y + 10.0), (x, y + 28.0)], SUN);
             let k_ = if o > 1.05 { "bright" } else if o < -1.05 { "dark" } else { "good" };
-            ui.mid(t(l, k_), mx + mw * 0.5, y + 86.0, 26.0, INK, true);
+            ui.mid(t(l, k_), mx + mw * 0.5, y + 71.0, 23.0 * k, CREAM, true);
+            // how near the lens looks, and the breath
+            ui.mid(&format!("{} mm", g.mm.round()), at(1012.0), y + 56.0, 34.0 * k, CREAM, true);
+            ui.i_camera(at(1120.0), y + 30.0, 34.0 * k, CREAM);
+            ui.rr(at(1092.0), y + 58.0, 128.0 * k, 12.0, 6.0, a(CREAM, 0.25));
+            ui.rr(at(1092.0), y + 58.0, 128.0 * k * g.breath, 12.0, 6.0, TURQ);
+            if self.s.cam && !d.manual { let tx = t(l, "autom"); let tw = ui.width(tx, 23.0, true) + 40.0; ui.rr(at(14.0), y - 48.0, tw, 38.0, 18.0, a(CREAM, 0.88)); ui.text(tx, at(14.0) + 20.0, y - 21.0, 23.0, INK, true); }
         }
     }
     /// buttons for two thumbs
@@ -627,6 +707,11 @@ impl App {
                 if self.s.cam && g.dial.manual { for (i, y) in [300.0f32, 470.0].into_iter().enumerate() { ui.finger(150.0, y, 72.0, 33 + i as u8, false); let s = if i == 0 { 1.0 } else { -1.0 }; ui.tri([(150.0 - 32.0, y + 18.0 * s), (150.0 + 32.0, y + 18.0 * s), (150.0, y - 28.0 * s)], INK); } }
             }
             V::Bino => {
+                for (i, y) in [520.0f32, 700.0].into_iter().enumerate() {
+                    ui.finger(w - 190.0, y, 74.0, 4 + i as u8, false);
+                    ui.rr(w - 190.0 - 30.0, y - 6.0, 60.0, 12.0, 5.0, INK);
+                    if i == 0 { ui.rr(w - 190.0 - 6.0, y - 30.0, 12.0, 60.0, 5.0, INK); }
+                }
                 ui.finger(w - 400.0, 900.0, 84.0, 2, true);
                 ui.i_bino(w - 400.0, 900.0, 92.0);
                 ui.finger(w - 190.0, 900.0, 84.0, 1, false);
@@ -637,9 +722,9 @@ impl App {
                 ui.i_camera(w - 170.0, 720.0, 112.0, INK);
                 ui.finger(w - 385.0, 750.0, 78.0, 2, false);
                 ui.i_bino(w - 385.0, 750.0, 88.0);
-                let now = if g.flat > 0.5 { 2 } else if g.crouch > 0.5 { 1 } else { 0 };
-                for i in 0..3u8 {
-                    let x = w - 48.0 - 438.0 + i as f32 * 150.0;
+                let now = if g.flat > 0.5 { 2 } else if g.crouch > 0.5 { 1 } else if self.stance == 3 || g.speed > 3.2 { 3 } else { 0 };
+                for (k, i) in [0u8, 3, 1, 2].into_iter().enumerate() {
+                    let x = w - 48.0 - 588.0 + k as f32 * 150.0;
                     ui.card(x, 890.0, 138.0, 140.0, 34.0, if now == i { SUN } else { a(CREAM, 0.88) });
                     ui.hot(x - 5.0, 880.0, 148.0, 165.0, 10 + i);
                     self.i_pose(x + 69.0, 940.0, 78.0, i, INK);
@@ -677,16 +762,32 @@ impl App {
                 ui.card(w - 48.0 - bw, 976.0, bw, 76.0, 36.0, a(CREAM, 0.95));
                 self.i_wheels(w - 48.0 - bw + 50.0, 1012.0, 52.0, self.g.cars[i].kind);
                 ui.text(&v, w - 48.0 - bw + 92.0, 1027.0, 38.0, INK, true);
+                // autopilot: where to and how far, or how to start it
+                let tx = match &self.g.pilot {
+                    Some(p) => { let d = p.path.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>(); format!("{}{}   {} m", t(l, "ap_on"), if self.goal.is_empty() { String::new() } else { format!(": {}", self.goal) }, (d / 5.0).round() as i32 * 5) }
+                    None => t(l, if crate::plat::touch() { "ap_how_t" } else { "ap_how" }).to_string(),
+                };
+                let on = self.g.pilot.is_some();
+                let z = if on { 28.0 } else { 23.0 };
+                let bw = ui.width(&tx, z, true) + 48.0;
+                ui.card(w - 48.0 - bw, 900.0, bw, 60.0, 28.0, if on { SUN } else { a(CREAM, 0.88) });
+                ui.text(&tx, w - 24.0 - bw, 939.0, z, INK, true);
             } else if !crate::plat::touch() {
-                let now = if self.g.flat > 0.5 { 2 } else if self.g.crouch > 0.5 { 1 } else { 0 };
-                for i in 0..3u8 {
-                    let x = w - 48.0 - 336.0 + i as f32 * 116.0;
+                let now = if self.g.flat > 0.5 { 2 } else if self.g.crouch > 0.5 { 1 } else if self.stance == 3 || (self.g.speed > 3.2 && !self.g.bike) { 3 } else { 0 };
+                for (k, i) in [0u8, 3, 1, 2].into_iter().enumerate() {
+                    let x = w - 48.0 - 452.0 + k as f32 * 116.0;
                     ui.card(x, 952.0, 104.0, 100.0, 28.0, if now == i { SUN } else { a(CREAM, 0.85) });
                     self.i_pose(x + 60.0, 992.0, 58.0, i, INK);
-                    ui.text(&(i + 1).to_string(), x + 13.0, 982.0, 25.0, SOFT, true);
+                    ui.text(["1", "2", "3", "R"][i as usize], x + 13.0, 982.0, 25.0, SOFT, true);
                     let nm = t(l, &format!("pose{i}s"));
                     ui.mid(nm, x + 52.0, 1043.0, if ui.width(nm, 21.0, true) > 98.0 { 17.0 } else { 21.0 }, INK, true);
                 }
+            }
+            if self.test {
+                let q = self.g.pos;
+                let v = [format!("TEST MODE   {:.0}, {:.0}", q.x, q.z), format!("T  fast: {}", if self.g.fast { "ON  (Shift = faster)" } else { "off" }), "M  map, click = go there".into(), "F1 F2 F3  change the map".into(), "PgUp PgDn  hour    Home  month".into(), "F5  finish the mission".into(), "J S M  end the test mode".into()];
+                ui.rr(48.0, 262.0, 390.0, 215.0, 22.0, a(SUN, 0.85));
+                for (i, x) in v.iter().enumerate() { ui.text(x, 66.0, 290.0 + i as f32 * 29.0, 23.0, INK, true); }
             }
             // key E
             if let Some(u) = self.g.usable() {

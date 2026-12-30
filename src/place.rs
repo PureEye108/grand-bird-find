@@ -1,4 +1,4 @@
-//! The three hand-made places, 600 x 600 m each. Not real maps, but the true habitats: see land.rs and hab.rs.
+//! The three places. Son Tra is the real map of the mountain, ten times smaller; the other two are hand-made, 600 x 900 m, with the true habitats: see land.rs and hab.rs.
 //! 0 Son Tra forest road, 1 Da Nang beach and river, 2 Bach Ma mountain forest.
 use crate::hab::Hab;
 pub use crate::land::*;
@@ -6,18 +6,25 @@ use crate::mesh::*;
 use crate::world::*;
 use macroquad::math::*;
 
-pub const SIZE: f32 = 300.0;
-/// half length from south to north
-pub const SZ: f32 = 450.0;
+/// half width from west to east, half length from south to north
+pub fn sx(kind: usize) -> f32 { if kind == 0 { 720.0 } else { 300.0 } }
+pub fn sz(kind: usize) -> f32 { if kind == 0 { 360.0 } else { 450.0 } }
+const SIZE: f32 = 300.0;
+const SZ: f32 = 450.0;
 const CELL: f32 = 30.0;
-const NC: usize = 20;
+/// one grid for all places
+const GX: f32 = 720.0;
+const GZ: f32 = 450.0;
+const NC: usize = 48;
 const NZ: usize = 30;
 
 pub struct Perch { pub kind: &'static str, pub pos: Vec3, /// direction from the bird to the path
     pub open: Vec3, /// direction of the branch, away from the tree
     pub along: Vec3, pub hab: Hab }
 
-pub struct Chunk { pub mesh: Mesh, pub c: Vec3, pub r: f32, pub small: bool }
+/// size: 0 big things, 1 small things (only near), 2 the simple picture of the forest far away
+pub struct Chunk { pub mesh: Mesh, pub c: Vec3, pub r: f32, pub size: u8, /// middle of the square on the ground
+    pub mid: Vec2 }
 
 pub struct Place {
     pub kind: usize,
@@ -37,12 +44,13 @@ pub struct Place {
 
 fn cell(x: f32, z: f32) -> usize {
     let i = |v: f32, h: f32, n: usize| (((v + h) / CELL) as i32).clamp(0, n as i32 - 1) as usize;
-    i(z, SZ, NZ) * NC + i(x, SIZE, NC)
+    i(z, GZ, NZ) * NC + i(x, GX, NC)
 }
 
 struct Build { big: Vec<Mesh>, small: Vec<Mesh>, solid: Vec<(Vec3, f32, f32)>, perches: Vec<Perch>, far: Mesh, r: Rng }
 
 impl Build {
+    fn count(&self, w: &str) { if std::env::var("COUNT").is_ok() { println!("{:>9} triangles before {w}", self.big.iter().chain(&self.small).map(|m| m.v.len() / 3).sum::<usize>()); } }
     fn new(seed: u32) -> Build {
         let v = |y: f32| (0..NC * NZ).map(|_| { let mut m = Mesh::new(); m.vary = y; m }).collect::<Vec<_>>();
         Build { big: v(0.05), small: v(0.05), solid: vec![], perches: vec![], far: Mesh::new(), r: Rng(seed) }
@@ -52,10 +60,11 @@ impl Build {
     fn perch(&mut self, kind: &'static str, pos: Vec3, open: Vec3) { self.perches.push(Perch { kind, pos, open, along: Vec3::ZERO, hab: Hab::Sky }); }
     fn ground(&mut self, kind: usize, col: &dyn Fn(Vec3, Vec3) -> C3) {
         let c = 2.0;
-        let n = (SIZE * 2.0 / c) as i32;
-        for iz in 0..(SZ * 2.0 / c) as i32 {
+        let (hx, hz) = (sx(kind), sz(kind));
+        let n = (hx * 2.0 / c) as i32;
+        for iz in 0..(hz * 2.0 / c) as i32 {
             for ix in 0..n {
-                let (x0, z0) = (-SIZE + ix as f32 * c, -SZ + iz as f32 * c);
+                let (x0, z0) = (-hx + ix as f32 * c, -hz + iz as f32 * c);
                 let p = |x: f32, z: f32| vec3(x, height(kind, x, z), z);
                 let (a, b, e, d) = (p(x0, z0), p(x0 + c, z0), p(x0 + c, z0 + c), p(x0, z0 + c));
                 if a.y.max(b.y).max(e.y).max(d.y) < -1.15 && kind != 2 { continue; }
@@ -84,8 +93,23 @@ impl Build {
 
 // ---------- shape of the ground ----------
 pub const ROAD_W: f32 = 2.6;
-pub fn road_x(z: f32) -> f32 { 8.0 * (z * 0.030).sin() + 3.5 * (z * 0.071 + 1.3).sin() }
-pub fn road_y(z: f32) -> f32 { 15.0 + 2.5 * (z * 0.018 + 0.4).sin() }
+/// the middle of a way at a number (z, or metres along the road) and its level right side
+pub type Along<'a> = &'a dyn Fn(f32) -> (Vec3, Vec3);
+fn by_z(f: fn(f32) -> f32) -> impl Fn(f32) -> (Vec3, Vec3) { move |z| (vec3(f(z), 0.0, z), Vec3::X) }
+/// all roads of Son Tra in one line: metres -> point and side
+fn by_road(l: &[&[Vec3]]) -> (f32, impl Fn(f32) -> (Vec3, Vec3) + use<>) {
+    let v: Vec<Vec<Vec3>> = l.iter().map(|q| q.to_vec()).collect();
+    let len: f32 = v.iter().map(|q| (q.len() - 1) as f32 * 2.5).sum();
+    (len, move |s: f32| {
+        let mut s = s.clamp(0.0, len - 0.01) / 2.5;
+        for q in &v {
+            let n = (q.len() - 1) as f32;
+            if s < n { let i = s as usize; let d = q[i + 1] - q[i]; return (q[i].lerp(q[i + 1], s - i as f32), vec3(-d.z, 0.0, d.x).normalize_or(Vec3::X)); }
+            s -= n;
+        }
+        (v[0][0], Vec3::X)
+    })
+}
 pub const PATH_W: f32 = 1.2;
 pub fn path_x(z: f32) -> f32 { 15.0 * (z * 0.022).sin() + 6.0 * (z * 0.061 + 2.0).sin() }
 pub fn path_y(z: f32) -> f32 { 40.0 + 0.045 * z + 3.0 * (z * 0.021).sin() }
@@ -94,8 +118,8 @@ pub fn water(kind: usize) -> f32 { if kind == 2 { -99.0 } else { 0.0 } }
 impl Place {
     fn near<'a>(g: &'a [Vec<u32>], a: Vec3, b: Vec3) -> impl Iterator<Item = u32> + 'a {
         let i = |v: f32, h: f32, n: usize| (((v + h) / CELL) as i32).clamp(0, n as i32 - 1) as usize;
-        let (x0, x1) = (i(a.x.min(b.x), SIZE, NC), i(a.x.max(b.x), SIZE, NC));
-        let (z0, z1) = (i(a.z.min(b.z), SZ, NZ), i(a.z.max(b.z), SZ, NZ));
+        let (x0, x1) = (i(a.x.min(b.x), GX, NC), i(a.x.max(b.x), GX, NC));
+        let (z0, z1) = (i(a.z.min(b.z), GZ, NZ), i(a.z.max(b.z), GZ, NZ));
         (z0..=z1).flat_map(move |z| (x0..=x1).flat_map(move |x| g[z * NC + x].iter().copied()))
     }
     /// is this point inside a tree crown?
@@ -148,19 +172,57 @@ impl Place {
         hit
     }
 
+    /// the shortest way along roads (and trails) of Son Tra
+    pub fn route(&self, a: Vec3, b: Vec3, wheels: bool) -> Vec<Vec3> {
+        use std::collections::BinaryHeap;
+        use std::cmp::Reverse;
+        type Net = (Vec<Vec3>, Vec<Vec<u32>>, usize);
+        static NET: std::sync::OnceLock<Net> = std::sync::OnceLock::new();
+        if self.kind != 0 { return vec![b, a]; }
+        let (p, next, nr) = NET.get_or_init(|| {
+            let (mut p, mut id) = (vec![], vec![]);
+            for (k, r) in roads().iter().enumerate() { for q in r { p.push(*q); id.push(k); } }
+            let nr = p.len();
+            for (k, w) in ways(0).iter().enumerate() { for q in &w.p { p.push(*q); id.push(100 + k); } }
+            let mut n = vec![vec![]; p.len()];
+            for i in 0..p.len() { for j in i + 1..p.len() {
+                let d = vec2(p[i].x - p[j].x, p[i].z - p[j].z).length();
+                if (id[i] == id[j] && j == i + 1) || (id[i] != id[j] && d < 3.4) { n[i].push(j as u32); n[j].push(i as u32); }
+            } }
+            (p, n, nr)
+        });
+        let lim = if wheels { *nr } else { p.len() };
+        let near = |q: Vec3| (0..lim).min_by(|a, b| p[*a].distance_squared(q).total_cmp(&p[*b].distance_squared(q))).unwrap();
+        let (s, e) = (near(a), near(b));
+        let mut dist = vec![u32::MAX; p.len()];
+        let mut from = vec![usize::MAX; p.len()];
+        let mut h = BinaryHeap::from([Reverse((0u32, s))]);
+        dist[s] = 0;
+        while let Some(Reverse((d, i))) = h.pop() {
+            if i == e { break; }
+            if d > dist[i] { continue; }
+            for j in &next[i] { let j = *j as usize; if j >= lim { continue; } let w = d + (p[i].distance(p[j]) * if j >= *nr { 130.0 } else { 100.0 }) as u32; if w < dist[j] { dist[j] = w; from[j] = i; h.push(Reverse((w, j))); } }
+        }
+        let mut v = vec![b];
+        let mut c = e;
+        while c != usize::MAX { v.push(p[c]); c = from[c]; }
+        v
+    }
+
     pub fn build(kind: usize) -> Place {
         let mut b = Build::new([20261229, 777123, 90210][kind]);
         let (mut path, start) = match kind { 0 => son_tra(&mut b), 1 => beach(&mut b), _ => bach_ma(&mut b) };
         for w in ways(kind) { path.extend(w.p.iter().step_by(2)); if w.p.len() % 2 == 0 { path.push(*w.p.last().unwrap()); } }
         let mut crowns = vec![];
         let mut chunks = vec![];
-        for (list, small) in [(std::mem::take(&mut b.big), false), (std::mem::take(&mut b.small), true)] {
-            for mut m in list {
+        let wide = if kind == 0 { canopy() } else { vec![] };
+        for (list, size) in [(std::mem::take(&mut b.big), 0u8), (std::mem::take(&mut b.small), 1), (wide, 2)] {
+            for (i, mut m) in list.into_iter().enumerate() {
                 crowns.append(&mut m.crowns);
                 if m.v.is_empty() { continue; }
                 let (mut lo, mut hi) = (Vec3::splat(1e9), Vec3::splat(-1e9));
                 for v in &m.v { lo = lo.min(v.p.into()); hi = hi.max(v.p.into()); }
-                chunks.push(Chunk { mesh: m, c: (lo + hi) * 0.5, r: (hi - lo).length() * 0.5, small });
+                chunks.push(Chunk { mesh: m, c: (lo + hi) * 0.5, r: (hi - lo).length() * 0.5, size, mid: vec2((i % NC) as f32 * CELL - GX + CELL * 0.5, (i / NC) as f32 * CELL - GZ + CELL * 0.5) });
             }
         }
         let mut p = Place { kind, chunks, far: b.far, perches: vec![], crowns, solid: b.solid, path, start, grid_c: vec![vec![]; NC * NZ], grid_s: vec![vec![]; NC * NZ] };
@@ -186,7 +248,7 @@ impl Place {
 }
 fn put(g: &mut [Vec<u32>], c: Vec3, r: f32, i: u32) {
     let k = |v: f32, h: f32, n: usize| (((v + h) / CELL) as i32).clamp(0, n as i32 - 1) as usize;
-    for z in k(c.z - r, SZ, NZ)..=k(c.z + r, SZ, NZ) { for x in k(c.x - r, SIZE, NC)..=k(c.x + r, SIZE, NC) { g[z * NC + x].push(i); } }
+    for z in k(c.z - r, GZ, NZ)..=k(c.z + r, GZ, NZ) { for x in k(c.x - r, GX, NC)..=k(c.x + r, GX, NC) { g[z * NC + x].push(i); } }
 }
 
 const FLOWERS: [C3; 4] = [[0.98, 0.36, 0.45], [1.0, 0.80, 0.25], [0.99, 0.97, 0.95], [0.93, 0.30, 0.20]];
@@ -207,43 +269,47 @@ fn water_sheet(m: &mut Mesh, x0: f32, x1: f32, z0: f32, z1: f32, y: f32, c: f32,
     m.wind = 0.0;
 }
 
-fn wires(b: &mut Build, kind: usize, line: &dyn Fn(f32) -> f32, z0: f32, open: Vec3) {
+fn wires(b: &mut Build, kind: usize, way: Along, off: f32, zr: (f32, f32), step: f32) {
     let sag = |a: Vec3, c: Vec3, t: f32| a.lerp(c, t) - Vec3::Y * 1.1 * (1.0 - (2.0 * t - 1.0).powi(2));
-    let mut z = z0;
-    let mut last: Option<Vec3> = None;
-    while z < SZ - 2.0 {
-        let x = line(z);
-        let p = vec3(x, height(kind, x, z), z);
+    let mut z = zr.0;
+    let mut last: Option<(Vec3, Vec3)> = None;
+    while z < zr.1 {
+        let (q, side) = way(z);
+        let (x, zz) = (q.x + side.x * off, q.z + side.z * off);
+        let p = vec3(x, height(kind, x, zz), zz);
         let top = p + Vec3::Y * 7.0;
         b.solid.push((p, 0.16, 7.0));
-        let m = &mut b.big[cell(x, z)];
+        let m = &mut b.big[cell(x, zz)];
         m.prism(p - Vec3::Y * 0.5, top, 0.16, 0.10, 6, [0.72, 0.70, 0.66], true);
-        m.boxm(top - Vec3::Y * 0.5, vec3(0.9, 0.05, 0.05), [0.45, 0.36, 0.28]);
+        m.prism(top - Vec3::Y * 0.5 - side * 0.9, top - Vec3::Y * 0.5 + side * 0.9, 0.05, 0.05, 4, [0.45, 0.36, 0.28], true);
         for s in [-0.8f32, 0.8] {
-            m.prism(top + vec3(s, -0.5, 0.0), top + vec3(s, -0.30, 0.0), 0.05, 0.04, 5, [0.85, 0.88, 0.86], true);
+            m.prism(top + side * s - Vec3::Y * 0.5, top + side * s - Vec3::Y * 0.30, 0.05, 0.04, 5, [0.85, 0.88, 0.86], true);
         }
-        if let Some(l) = last {
+        let open = -side * off.signum();
+        if let Some((l, ls)) = last {
             for s in [-0.8f32, 0.8] {
-                let (a, c) = (l + vec3(s, 6.7, 0.0), top + vec3(s, -0.3, 0.0));
+                let (a, c) = (l + ls * s + Vec3::Y * 6.7, top + side * s - Vec3::Y * 0.3);
                 for k in 0..10 {
                     let (p, q) = (sag(a, c, k as f32 / 10.0), sag(a, c, (k + 1) as f32 / 10.0));
                     b.big[cell(p.x, p.z)].prism(p, q, 0.018, 0.018, 3, [0.16, 0.15, 0.17], false);
                 }
-                if s * open.x > 0.0 { for t in [0.3f32, 0.6] { b.perch("wire", sag(a, c, t) + Vec3::Y * 0.020, open); } }
+                if s * off < 0.0 { for t in [0.3f32, 0.6] { b.perch("wire", sag(a, c, t) + Vec3::Y * 0.020, open); } }
             }
         }
-        last = Some(p);
-        z += 34.0;
+        last = Some((p, side));
+        z += step;
     }
 }
 
 /// grass and small flowers beside a way
-fn verge(b: &mut Build, kind: usize, n: usize, at: &dyn Fn(f32) -> f32, w0: f32, w1: f32, zr: (f32, f32)) {
+fn verge(b: &mut Build, kind: usize, n: usize, at: Along, w0: f32, w1: f32, zr: (f32, f32)) {
     for _ in 0..n {
         let z = b.r.r(zr.0, zr.1);
         let s = if b.r.f() < 0.5 { -1.0 } else { 1.0 };
-        let x = at(z) + s * (w0 + 0.15 + (w1 - w0) * b.r.f() * b.r.f());
-        if way_d(kind, x, z) < 0.1 || height(kind, x, z) < 0.3 || (kind == 0 && yard(x, z) > 0.3) { continue; }
+        let (q, side) = at(z);
+        let q = q + side * s * (w0 + 0.15 + (w1 - w0) * b.r.f() * b.r.f());
+        let (x, z) = (q.x, q.z);
+        if way_d(kind, x, z) < 0.1 || height(kind, x, z) < 0.3 || (kind == 0 && (yard(x, z) > 0.3 || road_d(x, z) < ROAD_W + 0.1 || hab(0, x, z) == Hab::Sand)) { continue; }
         let p = vec3(x, height(kind, x, z), z);
         // no grass in front of a seat on the ground
         if b.perches.iter().any(|q| (q.pos.z - z).abs() < 0.8 && vec2(q.pos.x - x, q.pos.z - z).length() < 0.8 && q.pos.y < p.y + 0.8) { continue; }
@@ -262,117 +328,234 @@ fn verge(b: &mut Build, kind: usize, n: usize, at: &dyn Fn(f32) -> f32, w0: f32,
     }
 }
 
-// ---------- 0: the forest road of Son Tra ----------
+// ---------- 0: Son Tra, the real map ----------
+/// the forest seen from far away: one simple green skin for each square
+fn canopy() -> Vec<Mesh> {
+    let mut v: Vec<Mesh> = (0..NC * NZ).map(|_| { let mut m = Mesh::new(); m.vary = 0.06; m }).collect();
+    let top = |x: f32, z: f32| {
+        let y = height(0, x, z);
+        if y < 0.4 { return y.max(-0.6); }
+        y + match hab(0, x, z) { Hab::Forest | Hab::Stream => 6.0 + 5.0 * noise(x * 0.13, z * 0.13), Hab::Edge if road_d(x, z) > 5.0 => 3.0 + 3.0 * noise(x * 0.13, z * 0.13), Hab::Park => 2.0 * noise(x * 0.2, z * 0.2), _ => 0.0 }
+    };
+    let col = |x: f32, z: f32| -> C3 {
+        let y = height(0, x, z);
+        match hab(0, x, z) { Hab::Sand => [0.96, 0.88, 0.68], Hab::Rocks => if y < 1.2 { [0.60, 0.58, 0.55] } else { [0.44, 0.58, 0.36] }, Hab::Park => mixc([0.62, 0.76, 0.42], [0.94, 0.80, 0.68], smooth((noise(x * 0.3, z * 0.3) - 0.45) * 5.0)), Hab::Edge => [0.44, 0.66, 0.30], _ => mixc([0.30, 0.50, 0.24], [0.42, 0.62, 0.28], noise(x * 0.09, z * 0.09)) }
+    };
+    let c = 7.5;
+    for iz in 0..96 { for ix in 0..192 {
+        let (x0, z0) = (-720.0 + ix as f32 * c, -360.0 + iz as f32 * c);
+        let p = |x: f32, z: f32| vec3(x, top(x, z), z);
+        let (a, b, e, d) = (p(x0, z0), p(x0 + c, z0), p(x0 + c, z0 + c), p(x0, z0 + c));
+        if a.y.max(b.y).max(e.y).max(d.y) < 0.0 { continue; }
+        let m = &mut v[cell(x0 + 1.0, z0 + 1.0)];
+        let k = col(x0 + c * 0.5, z0 + c * 0.5);
+        if (ix + iz) % 2 == 0 { m.tri(a, e, b, k); m.tri(a, d, e, k); } else { m.tri(a, d, b, k); m.tri(b, d, e, k); }
+    } }
+    v
+}
+
 fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
     let (earth, grass, floor, sand): (C3, C3, C3, C3) = ([0.76, 0.60, 0.42], [0.50, 0.72, 0.30], [0.34, 0.50, 0.24], [0.96, 0.88, 0.68]);
+    let stone: C3 = [0.60, 0.58, 0.55];
     b.ground(0, &|p, n| {
-        let dx = p.x - road_x(p.z);
         if yard(p.x, p.z) > 0.6 { return [0.86, 0.76, 0.58]; }
-        if dx > 28.0 && p.y < 2.5 {
-            let bz = (p.z - BROOK).abs();
-            if bz < 15.0 && p.y < 0.9 { return mixc([0.60, 0.52, 0.40], [0.58, 0.66, 0.36], smooth((p.y - 0.15) / 0.5)); }
-            if bay(p.z) > 0.45 { return if p.y < 0.30 { mulc(sand, 0.86) } else { sand }; }
-            if way_d(0, p.x, p.z) > 0.8 { return mulc([0.60, 0.58, 0.55], 0.92 + 0.14 * noise(p.x, p.z)); }
-        }
-        if dx < 0.0 {
-            let d = -dx - ROAD_W - EDGE;
-            if d < 2.2 && n.y < 0.90 { return mixc(earth, [0.66, 0.50, 0.35], noise(p.x * 0.7, p.z * 0.7)); }
-            mixc(grass, floor, smooth((d - 2.0) / 7.0))
-        } else {
-            let d = dx - ROAD_W - EDGE;
-            if n.y < 0.72 && p.y < 6.0 { return [0.60, 0.58, 0.55]; }
-            mixc(grass, floor, smooth((d - 3.0) / 10.0) * 0.8)
+        let rd = road_d(p.x, p.z);
+        match hab(0, p.x, p.z) {
+            Hab::Wet => mixc([0.60, 0.52, 0.40], [0.58, 0.66, 0.36], smooth((p.y - 0.15) / 0.5)),
+            Hab::Sand => if p.y < 0.30 { mulc(sand, 0.86) } else { sand },
+            Hab::Rocks => if way_d(0, p.x, p.z) > 0.8 { mulc(stone, 0.92 + 0.14 * noise(p.x, p.z)) } else { earth },
+            Hab::Stream => mixc([0.56, 0.52, 0.44], floor, smooth((stream_d(p.x, p.z) - 0.6) / 2.4)),
+            Hab::Park => mixc(grass, [0.70, 0.74, 0.44], noise(p.x * 0.12, p.z * 0.12)),
+            _ => {
+                let d = rd - ROAD_W;
+                if d < 5.5 && n.y < 0.84 { return mixc(earth, [0.66, 0.50, 0.35], noise(p.x * 0.7, p.z * 0.7)); }
+                if n.y < 0.70 && p.y < 7.0 { return stone; }
+                mixc(grass, floor, smooth((d - 3.0) / 8.0) * smooth((coast(p.x, p.z) - 6.0) / 18.0))
+            }
         }
     });
-    let mut z = -SZ;
-    while z < SZ {
-        let (z1, y0, y1) = (z + 2.0, road_y(z) + 0.05, road_y(z + 2.0) + 0.05);
-        let (x0, x1) = (road_x(z), road_x(z1));
-        let m = &mut b.big[cell(x0, z + 1.0)];
-        let col = mulc([0.70, 0.67, 0.64], 0.95 + 0.08 * noise(z * 0.3, 1.0));
-        m.quad(vec3(x0 - ROAD_W, y0, z), vec3(x1 - ROAD_W, y1, z1), vec3(x1 + ROAD_W, y1, z1), vec3(x0 + ROAD_W, y0, z), col);
-        for s in [-1.0f32, 1.0] {
-            let e = s * (ROAD_W - 0.28);
-            m.quad(vec3(x0 + e - 0.07, y0 + 0.012, z), vec3(x1 + e - 0.07, y1 + 0.012, z1), vec3(x1 + e + 0.07, y1 + 0.012, z1), vec3(x0 + e + 0.07, y0 + 0.012, z), [0.95, 0.93, 0.86]);
+    b.count("// the roads");
+    // the roads
+    for (ri, r) in roads().iter().enumerate() {
+        let n = r.len();
+        let side = |i: usize| { let d = r[(i + 1).min(n - 1)] - r[i.saturating_sub(1)]; vec3(-d.z, 0.0, d.x).normalize_or(Vec3::X) };
+        let up = Vec3::Y * (0.05 + 0.006 * ri as f32);
+        // white lines stop where this road meets another one
+        let free = |p: Vec3| roads().iter().enumerate().all(|(k, q)| k == ri || !q.windows(2).any(|s| { let e = s[1] - s[0]; let t = ((p - s[0]).dot(e) / e.length_squared()).clamp(0.0, 1.0); let d = p - s[0] - e * t; vec2(d.x, d.z).length() < ROAD_W }));
+        for i in 0..n - 1 {
+            let (p, q, s0, s1) = (r[i], r[i + 1], side(i), side(i + 1));
+            let m = &mut b.big[cell((p.x + q.x) * 0.5, (p.z + q.z) * 0.5)];
+            let col = mulc([0.70, 0.67, 0.64], 0.95 + 0.08 * noise(i as f32 * 0.7, ri as f32 * 9.0));
+            m.quad(p - s0 * ROAD_W + up, p + s0 * ROAD_W + up, q + s1 * ROAD_W + up, q - s1 * ROAD_W + up, col);
+            for s in [-1.0f32, 1.0] {
+                let e = s * (ROAD_W - 0.28);
+                if !free(p + s0 * e) || !free(q + s1 * e) { continue; }
+                let u = up + Vec3::Y * 0.012;
+                m.quad(p + s0 * (e - 0.07) + u, p + s0 * (e + 0.07) + u, q + s1 * (e + 0.07) + u, q + s1 * (e - 0.07) + u, [0.95, 0.93, 0.86]);
+            }
         }
-        z = z1;
     }
-    water_sheet(&mut b.far, 14.0, 910.0, -900.0, 906.0, 0.0, 14.0, 0.18, &|x, z| mixc([0.55, 0.88, 0.86], [0.20, 0.62, 0.80], smooth((x - road_x(z) - 52.0) / 70.0)));
-    for (x, z, s, h) in [(860.0, 300.0, 240.0, 95.0), (900.0, -120.0, 300.0, 130.0), (720.0, -580.0, 220.0, 80.0), (520.0, 720.0, 200.0, 70.0), (-500.0, 60.0, 230.0, 230.0), (-470.0, -260.0, 210.0, 205.0), (-450.0, 330.0, 230.0, 215.0), (-150.0, -660.0, 230.0, 130.0), (-150.0, 665.0, 230.0, 135.0), (-480.0, -560.0, 220.0, 190.0), (-470.0, 620.0, 220.0, 190.0)] {
-        b.far.blob(vec3(x, -8.0, z), vec3(s, h, s * 0.8), 3, 0.10, x as i32 as u32, &|_, n| mulc([0.36, 0.56, 0.36], 0.85 + 0.2 * n.y));
+    // the sea: small waves near the coast, large ones far out
+    let sea = |x: f32, z: f32| mixc([0.55, 0.88, 0.86], [0.20, 0.62, 0.80], smooth(-coast(x, z) / 55.0));
+    b.far.wind = 0.18;
+    b.far.vary = 0.035;
+    for iz in 0..60 { for ix in 0..112 {
+        let c = 14.0;
+        let (x0, z0) = (-784.0 + ix as f32 * c, -420.0 + iz as f32 * c);
+        if coast(x0 + 7.0, z0 + 7.0) > 16.0 && z0 < 350.0 { continue; }
+        let p = |i: i32, k: i32| vec3(-784.0 + i as f32 * c, 0.10 * (hash2(i, k) - 0.5), -420.0 + k as f32 * c);
+        let (a, d, e, f) = (p(ix, iz), p(ix + 1, iz), p(ix + 1, iz + 1), p(ix, iz + 1));
+        let k = sea(x0 + 7.0, z0 + 7.0);
+        b.far.tri(a, e, d, k);
+        b.far.tri(a, f, e, k);
+    } }
+    b.far.wind = 0.0;
+    for iz in -9..9 { for ix in -10..10 {
+        let c = 200.0;
+        let (x0, z0) = (ix as f32 * c, iz as f32 * c);
+        // the middle is already there
+        let q = |x: f32, z: f32| vec3(x, -0.35, z);
+        b.far.quad(q(x0, z0), q(x0, z0 + c), q(x0 + c, z0 + c), q(x0 + c, z0), [0.20, 0.62, 0.80]);
+    } }
+    // the city goes on in the south, mountains stand in the north west
+    for (x0, x1) in [(-360.0f32, -226.0f32), (-622.0, -470.0)] {
+        b.far.boxm(vec3((x0 + x1) * 0.5, 0.6, 660.0), vec3((x1 - x0) * 0.5, 1.3, 302.0), [0.62, 0.74, 0.48]);
+        for i in 0..60 {
+            let (x, z) = (b.r.r(x0 + 8.0, x1 - 8.0), b.r.r(366.0, 900.0));
+            let h = b.r.r(5.0, 14.0) + if i % 6 == 3 { b.r.r(12.0, 40.0) } else { 0.0 };
+            let w = b.r.r(4.0, 7.0);
+            let c = b.r.pick(&[[0.95, 0.90, 0.80], [0.80, 0.88, 0.92], [0.97, 0.82, 0.74], [0.88, 0.90, 0.84]]);
+            b.far.boxm(vec3(x, h * 0.5 + 1.0, z), vec3(w, h * 0.5 + 1.0, w), c);
+        }
     }
-    // posts with a red top: also seats
-    let mut z = -SZ + 1.0;
+    for (x, z, s, h) in [(-1250.0f32, -520.0f32, 330.0f32, 190.0f32), (-1420.0, -200.0, 300.0, 150.0), (-1050.0, -900.0, 330.0, 150.0), (-1500.0, 180.0, 300.0, 170.0), (-1380.0, 620.0, 280.0, 110.0)] {
+        b.far.blob(vec3(x, -8.0, z), vec3(s, h, s * 0.8), 3, 0.10, h as u32, &|_, n| mulc([0.38, 0.56, 0.44], 0.85 + 0.2 * n.y));
+    }
+    let all: Vec<&[Vec3]> = roads().iter().map(|r| &r[..]).collect();
+    let (len, way) = by_road(&all);
+    // posts with a red top on the open side: also seats
     let mut i = 0;
-    while z < SZ {
-        let p = vec3(road_x(z) + ROAD_W + 0.75, road_y(z), z);
-        let m = &mut b.big[cell(p.x, p.z)];
-        m.boxm(p + Vec3::Y * 0.28, vec3(0.09, 0.30, 0.09), [0.96, 0.95, 0.92]);
-        m.boxm(p + Vec3::Y * 0.66, vec3(0.092, 0.09, 0.092), [0.88, 0.24, 0.18]);
-        b.solid.push((p, 0.12, 0.74));
-        if i % 9 == 4 { b.perch("rail", vec3(p.x + 0.9, height(0, p.x + 0.9, z), z), -Vec3::X); }
+    let mut s = 1.0;
+    while s < len {
+        let (q, side) = way(s);
+        s += 4.0;
         i += 1;
-        z += 4.0;
+        let low = |k: f32| height(0, q.x + side.x * k * 9.0, q.z + side.z * k * 9.0);
+        let k = if low(1.0) < low(-1.0) { 1.0f32 } else { -1.0 };
+        if q.y - low(k) < 0.9 { continue; }
+        let o = q + side * k * (ROAD_W + 0.75);
+        if road_d(o.x, o.z) < ROAD_W + 0.5 || way_d(0, o.x, o.z) < 0.5 || yard(o.x, o.z) > 0.0 { continue; }
+        let m = &mut b.big[cell(o.x, o.z)];
+        m.boxm(o + Vec3::Y * 0.28, vec3(0.09, 0.30, 0.09), [0.96, 0.95, 0.92]);
+        m.boxm(o + Vec3::Y * 0.66, vec3(0.092, 0.09, 0.092), [0.88, 0.24, 0.18]);
+        b.solid.push((o, 0.12, 0.74));
+        if i % 9 == 4 { let o = o + side * k * 0.9; b.perch("rail", vec3(o.x, height(0, o.x, o.z), o.z), -side * k); }
     }
-    wires(b, 0, &|z| road_x(z) - ROAD_W - 1.5, -SZ + 14.0, Vec3::X);
-    // the brook with rocks
-    for (sx, x0, x1) in [(-1.0f32, 3.2f32, 150.0f32), (1.0, 3.2, 38.0)] {
-        let mut d = x0;
-        while d < x1 {
-            let c = road_x(BROOK);
-            let p = |d: f32, w: f32| { let x = c + sx * (ROAD_W + d); vec3(x, height(0, x, BROOK) + 0.28, BROOK + w) };
-            let m = &mut b.big[cell(c + sx * (ROAD_W + d), BROOK)];
+    // wires: along the coast road and through the town
+    let (l0, w0) = by_road(&[&roads()[0][..]]);
+    let _ = l0;
+    wires(b, 0, &w0, -ROAD_W - 1.5, (6.0, 700.0), 27.0);
+    wires(b, 0, &w0, ROAD_W + 1.5, (840.0, 1300.0), 27.0);
+    let (lt, wt) = by_road(&[road("town")]);
+    wires(b, 0, &wt, ROAD_W + 1.5, (10.0, lt - 6.0), 27.0);
+    b.count("// streams with st");
+    // streams with stones
+    for s in streams() {
+        for (i, w) in s.windows(2).enumerate() {
+            let (p, q) = (w[0] + Vec3::Y * 0.28, w[1] + Vec3::Y * 0.28);
+            if road_d(p.x, p.z).min(road_d(q.x, q.z)) < ROAD_W + 0.3 || q.y < 0.02 { continue; }
+            let d = (q - p).normalize();
+            let e = vec3(-d.z, 0.0, d.x).normalize() * 0.9;
+            let m = &mut b.big[cell(p.x, p.z)];
             m.glow = 0.15;
-            m.quad(p(d, -0.9), p(d, 0.9), p(d + 1.0, 0.9), p(d + 1.0, -0.9), mulc([0.62, 0.88, 0.90], 0.92 + 0.12 * hash2(d as i32, 5)));
+            m.quad(p - e, p + e, q + e, q - e, mulc([0.62, 0.88, 0.90], 0.92 + 0.12 * hash2(i as i32, 5)));
             m.glow = 0.0;
-            d += 1.0;
+            let e = e / 0.9;
+            for k in 0..2 {
+                let sg = if (i + k) % 2 == 0 { -1.0f32 } else { 1.0 };
+                let o = p.lerp(q, b.r.f()) + e * sg * b.r.r(1.1, 1.8);
+                if way_d(0, o.x, o.z) < 0.7 || road_d(o.x, o.z) < ROAD_W + 0.9 { continue; }
+                let o = vec3(o.x, height(0, o.x, o.z) + 0.10, o.z);
+                let sz = b.r.r(0.35, 0.65);
+                let mut m = Mesh::new();
+                m.vary = 0.05;
+                rock(&mut m, &mut b.r, o, sz);
+                let y = top_of(&m, o.x, o.z).unwrap_or(o.y + sz * 0.5);
+                b.big[cell(o.x, o.z)].add(&m, Mat4::IDENTITY);
+                if way_d(0, o.x, o.z) < 14.0 || road_d(o.x, o.z) < 16.0 { b.perch(if i % 4 == 0 { "low" } else { "rock" }, vec3(o.x, y, o.z), if way_d(0, o.x, o.z) < 14.0 { to_way(0, o) } else { -e * sg }); }
+                if sz > 0.5 { b.solid.push((o, sz * 0.8, sz * 0.4)); }
+            }
+            // low twigs over the water
+            if i % 4 == 1 {
+                let sg = if i % 8 == 1 { -1.0f32 } else { 1.0 };
+                let o = p + e * sg * 2.6;
+                if way_d(0, o.x, o.z) < 0.6 || road_d(o.x, o.z) < ROAD_W + 1.2 { continue; }
+                let o = vec3(o.x, height(0, o.x, o.z), o.z);
+                let open = if way_d(0, o.x, o.z) < 20.0 { to_way(0, o) } else { -e * sg };
+                let (m, r) = b.b(o);
+                bush(m, r, o, 0.6, None);
+                let top = o + Vec3::Y * 0.52;
+                let t = top + open * 0.3 + Vec3::Y * 0.45;
+                m.prism(top, t, 0.016, 0.009, 4, [0.52, 0.40, 0.28], true);
+                b.perch("shrub", top.lerp(t, 0.94) + Vec3::Y * 0.011, open);
+            }
         }
     }
-    for i in 0..110 {
-        let s = if i % 2 == 0 { -1.0 } else { 1.0 };
-        let d = 3.6 + (i / 2) as f32 * 1.25;
-        let x = road_x(BROOK) - ROAD_W - d;
-        let z = BROOK + s * b.r.r(1.1, 1.8);
-        let p = vec3(x, height(0, x, z) + 0.12, z);
-        let sz = b.r.r(0.35, 0.65);
+    b.count("// houses of the t");
+    // houses of the town
+    let mut homes: Vec<Vec3> = vec![];
+    for iz in 0..18 { for ix in 0..34 {
+        let (x, z) = (-600.0 + ix as f32 * 15.5 + 3.0 * hash2(ix, iz), 132.0 + iz as f32 * 13.0);
+        if hash2(ix, iz + 40) < 0.22 || coast(x, z) < 17.0 { continue; }
+        let ok = |x: f32, z: f32| town(x, z) && road_d(x, z) > ROAD_W + 5.5 && way_d(0, x, z) > 2.5 && stream_d(x, z) > 4.0 && yard(x, z) <= 0.0 && coast(x, z) > 12.0;
+        if !(ok(x, z) && [-4.5f32, 4.5].iter().all(|d| ok(x + d, z) && ok(x, z + d))) { continue; }
+        let p = vec3(x, height(0, x, z), z);
+        let h = [6.0, 3.4, 8.8, 6.0, 3.4][(ix + iz * 3) as usize % 5];
         let (m, r) = b.b(p);
-        rock(m, r, p, sz);
-        if i < 96 { b.perch(if i % 4 == 0 { "low" } else { "rock" }, p + Vec3::Y * sz * 0.52, vec3(if i < 8 { 1.0 } else { 0.2 }, 0.0, -1.0).normalize()); }
-        if sz > 0.5 { b.solid.push((p, sz * 0.8, sz * 0.4)); }
-    }
+        house(m, r, p, 4.0, 4.4, h);
+        for k in [-0.55f32, 0.0, 0.55] { b.solid.push((p + Vec3::Z * 4.4 * k, 4.5, h + 2.0)); }
+        homes.push(p);
+    } }
+    b.count("// trees");
     // trees
-    for _ in 0..7600 {
-        let (x, z) = (b.r.r(-SIZE + 4.0, 70.0), b.r.r(-SZ + 4.0, SZ - 4.0));
-        let dx = x - road_x(z);
+    for _ in 0..30000 {
+        let (x, z) = (b.r.r(-700.0, 716.0), b.r.r(-352.0, 356.0));
+        if coast(x, z) < 6.0 { continue; }
         let y = height(0, x, z);
-        let wd = way_d(0, x, z);
-        if dx.abs() < ROAD_W + 3.4 || y < 2.7 || yard(x, z) > 0.0 || (z - BROOK).abs() < 3.4 || wd < 1.7 { continue; }
-        if dx > 0.0 && b.r.f() < 0.55 { continue; }
-        let near = dx.abs().min(wd);
-        if near > 34.0 && b.r.f() < 0.40 { continue; }
-        let sub = if near < 26.0 { 1 } else { 0 };
+        let (rd, wd) = (road_d(x, z), way_d(0, x, z));
+        if rd < ROAD_W + 3.4 || y < 2.0 || yard(x, z) > 0.0 || stream_d(x, z) < 2.6 || wd < 1.7 { continue; }
+        let here = hab(0, x, z);
+        if here == Hab::Sand || homes.iter().any(|h| (h.x - x).abs() < 7.4 && (h.z - z).abs() < 7.8) { continue; }
+        let sea = coast(x, z);
+        let near = rd.min(wd);
+        let thin = match here { Hab::Forest | Hab::Stream => if near > 30.0 { 0.62 } else { 0.30 }, Hab::Park => 0.72, _ => if sea < 26.0 { 0.60 } else { 0.42 } };
+        if b.r.f() < thin { continue; }
+        let sub = if near < 8.5 { 1 } else { 0 };
         let p = vec3(x, y, z);
         let k = b.r.f();
+        let big = k < 0.08 && here == Hab::Forest && rd > 9.0 && wd > 3.5;
         let n0;
         {
             let (m, r) = b.b(p);
             n0 = m.crowns.len();
-            if dx > 0.0 && y < 6.5 && k < 0.6 { let h = r.r(6.0, 9.5); palm(m, r, p, h); }
-            else if k < 0.08 && dx < -8.0 && wd > 3.5 { let h = r.r(20.0, 28.0); giant(m, r, p, h, sub); }
+            if sea < 24.0 && y < 6.5 && k < 0.6 { let h = r.r(6.0, 9.5); palm(m, r, p, h); }
+            else if big { let h = r.r(20.0, 28.0); giant(m, r, p, h, sub); }
             else {
-                let mut h = if dx > 0.0 { r.r(4.5, 8.0) } else { r.r(7.0, 15.0) };
+                let mut h = if here == Hab::Forest { r.r(7.0, 15.0) } else { r.r(4.8, 9.0) };
                 // branches over a road or trail must be higher than a person on a scooter: a taller tree, or none
-                for (gap, floor) in [(dx.abs() - ROAD_W, road_y(z)), (wd - 1.2, y)] {
+                let ry = if rd < 14.0 { on_road(x, z).0.y } else { y };
+                let wy = if wd < 11.0 { let q = ways(0).iter().flat_map(|w| w.p.iter()).min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p))).unwrap(); q.y } else { y };
+                for (gap, floor) in [(rd - ROAD_W, ry), (wd - 1.2, wy.max(y))] {
                     if gap < h * 0.62 { h = h.max((floor + 2.8 - y) / 0.25); }
                 }
                 if h > 16.0 { continue; }
                 broadleaf(m, r, p, h, sub);
             }
         }
-        b.solid.push((p, if k < 0.08 { 0.85 } else { 0.32 }, if k < 0.08 { 15.0 } else { 4.0 }));
+        b.solid.push((p, if big { 0.85 } else { 0.32 }, if big { 15.0 } else { 4.0 }));
         // seats on the side of the road
-        if (dx.abs() < 15.0 || wd < 10.0) && b.r.f() < 0.75 {
-            let open = if dx.abs() < 15.0 { vec3(-dx.signum(), 0.0, b.r.r(-0.4, 0.4)).normalize() } else { to_way(0, p) };
+        if (rd < 15.0 || wd < 10.0) && b.r.f() < 0.55 {
+            let open = if rd < 15.0 { let q = on_road(x, z).0; vec3(q.x - x, 0.0, q.z - z).normalize_or(Vec3::X) } else { to_way(0, p) };
             let cr = b.big[cell(p.x, p.z)].crowns[n0..].iter().copied().max_by(|a, c| a.0.dot(open).total_cmp(&c.0.dot(open)));
             if let Some((c, r)) = cr {
                 let kinds = ["canopy", "bough", "canopy", "branch", "bough"];
@@ -382,49 +565,55 @@ fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
             }
         }
     }
-    under(b, 0, 3900, &road_x, ROAD_W + 1.4, 34.0);
-    seats(b, 0, &road_x, ROAD_W, 58);
+    b.count("under(b, 0");
+    under(b, 0, 7600, &way, ROAD_W + 1.4, 17.0, (0.0, len));
+    b.count("seats(b, 0");
+    seats(b, 0, &way, ROAD_W, (len / 24.0) as i32, (0.0, len));
     school(b);
+    b.count("trails(b, 0");
     trails(b, 0);
-    shallows(b, 0, 16, (34.0, 90.0), (BROOK - 15.0, BROOK + 15.0), Vec3::ZERO);
-    for i in 0..16 {
-        let z = BROOK + if i % 2 == 0 { -2.7 } else { 2.7 };
-        let x = road_x(BROOK) - 9.0 - i as f32 * 3.1;
-        if way_d(0, x, z) < 0.5 { continue; }
-        let p = vec3(x, height(0, x, z), z);
-        let open = to_way(0, p);
-        let (m, r) = b.b(p);
-        bush(m, r, p, 0.6, None);
-        let top = p + Vec3::Y * 0.52;
-        let e = top + open * 0.3 + Vec3::Y * 0.45;
-        m.prism(top, e, 0.016, 0.009, 4, [0.52, 0.40, 0.28], true);
-        b.perch("shrub", top.lerp(e, 0.94) + Vec3::Y * 0.011, open);
-    }
-    verge(b, 0, 11000, &road_x, ROAD_W, ROAD_W + 3.4, (-SZ + 2.0, SZ - 2.0));
-    for (i, z) in (0..29).map(|i| -432.0 + i as f32 * 30.7 + 6.0 * hash2(i, 14)).filter(|z| (z - BROOK).abs() > 8.0 && (z - SCHOOL).abs() > 26.0).into_iter().enumerate() {
-        let s = if i % 3 == 2 { 1.0 } else { -1.0 };
-        let x = road_x(z) + s * (ROAD_W + 1.8);
-        let p = vec3(x, height(0, x, z), z);
-        let h = 3.6 + 1.6 * hash2(i as i32, 9);
+    b.count("for s in streams()");
+    for s in streams() { let m = s[0]; shallows(b, 0, 14, (m.x - 14.0, m.x + 14.0), (m.z - 14.0, m.z + 14.0), Vec3::ZERO); }
+    b.count("verge(b, 0");
+    verge(b, 0, 30000, &way, ROAD_W, ROAD_W + 3.4, (0.0, len));
+    let mut s = 12.0;
+    let mut i = 0;
+    while s < len {
+        let (q, side) = way(s + 8.0 * hash2(i, 14));
+        s += 32.0;
+        i += 1;
+        let k = if i % 3 == 2 { 1.0f32 } else { -1.0 };
+        let o = q + side * k * (ROAD_W + 1.8);
+        if stream_d(o.x, o.z) < 5.0 || yard(o.x, o.z) > 0.0 || road_d(o.x, o.z) < ROAD_W + 1.4 || way_d(0, o.x, o.z) < 0.8 { continue; }
+        let p = vec3(o.x, height(0, o.x, o.z), o.z);
+        let h = 3.6 + 1.6 * hash2(i, 9);
         let (m, _) = b.b(p);
-        let e = snag(m, p, h, vec3(-s * 1.3, 0.0, 0.5));
+        let ahead = vec3(side.z, 0.0, -side.x);
+        let e = snag(m, p, h, -side * k * 1.3 + ahead * 0.5);
         b.solid.push((p, 0.14, h));
-        b.perch("snag", e, vec3(-s, 0.0, 0.2));
+        b.perch("snag", e, -side * k);
     }
-    b.perch("soar", vec3(92.0, 42.0, -30.0), Vec3::X);
-    b.perch("soar", vec3(88.0, 46.0, 110.0), Vec3::X);
-    ((-87..=87).map(|i| { let z = i as f32 * 5.0; vec3(road_x(z), road_y(z), z) }).collect(), (vec3(road_x(-190.0) - 0.5, road_y(-190.0), -190.0), 0.0))
+    b.count("// the sea eagle f");
+    // the sea eagle flies in circles over the coast
+    for (x, z) in [(-140.0f32, 300.0f32), (40.0, 325.0), (200.0, 262.0), (330.0, 338.0), (430.0, 190.0), (330.0, -20.0), (150.0, -150.0), (-20.0, -130.0), (-330.0, -300.0), (-470.0, -150.0), (-520.0, 110.0), (600.0, -60.0), (660.0, 100.0), (490.0, -230.0)] {
+        b.perch("soar", vec3(x, 40.0 + 10.0 * hash2(x as i32, 3), z), Vec3::X);
+    }
+    let (p, d) = on_road(-190.0, 256.0);
+    let d = if d.x < 0.0 { -d } else { d };
+    (roads().iter().flat_map(|r| r.iter().step_by(2).copied().chain([*r.last().unwrap()])).collect(), (p, (-d.z).atan2(d.x)))
 }
 
 /// bushes, ferns, big leaves and rocks under the trees
-fn under(b: &mut Build, kind: usize, n: usize, way: &dyn Fn(f32) -> f32, near: f32, far: f32) {
+fn under(b: &mut Build, kind: usize, n: usize, way: Along, near: f32, far: f32, zr: (f32, f32)) {
     for _ in 0..n {
-        let z = b.r.r(-SZ + 2.0, SZ - 2.0);
+        let z = b.r.r(zr.0, zr.1);
         let s = if b.r.f() < 0.6 { -1.0 } else { 1.0 };
         let d = near + (far - near) * b.r.f();
-        let x = way(z) + s * d;
+        let (q, side) = way(z);
+        let (x, z) = (q.x + side.x * s * d, q.z + side.z * s * d);
         let y = height(kind, x, z);
-        if y < 2.3 || (kind == 0 && ((z - BROOK).abs() < 2.6 || yard(x, z) > 0.0)) || way_d(kind, x, z) < 0.7 { continue; }
+        if y < 2.3 && kind != 0 || way_d(kind, x, z) < 0.7 { continue; }
+        if kind == 0 && (y < 1.9 || stream_d(x, z) < 1.7 || yard(x, z) > 0.0 || road_d(x, z) < near || hab(0, x, z) == Hab::Sand || (town(x, z) && b.r.f() < 0.6)) { continue; }
         let p = vec3(x, y, z);
         let k = b.r.f();
         let (m, r) = b.s(p);
@@ -441,19 +630,21 @@ fn under(b: &mut Build, kind: usize, n: usize, way: &dyn Fn(f32) -> f32, near: f
 }
 
 /// seats close to the way: flower bushes, bush tops, ground, rocks, road edge
-fn seats(b: &mut Build, kind: usize, way: &dyn Fn(f32) -> f32, w: f32, n: i32) {
+fn seats(b: &mut Build, kind: usize, way: Along, w: f32, n: i32, zr: (f32, f32)) {
     for i in 0..n {
-        let z = -SZ + 12.0 + (2.0 * SZ - 24.0) * (i as f32 + 0.5) / n as f32;
-        if (kind == 0 && (z - BROOK).abs() < 8.0) || (kind == 1 && z > 138.0) || (kind == 0 && (z - SCHOOL).abs() < 26.0) { continue; }
+        let z = zr.0 + (zr.1 - zr.0) * (i as f32 + 0.5) / n as f32;
+        if kind == 1 && z > 138.0 { continue; }
         for (k, name) in ["flower", "shrub", "ground", "road", "rock"].into_iter().enumerate() {
             if (i + k as i32) % 2 == 1 && name != "shrub" { continue; }
             let s = if hash2(i, k as i32 + 40) < 0.5 { -1.0f32 } else { 1.0 };
             let zz = z + (k as f32 - 2.0) * 2.1;
             let d = match name { "road" => w - 0.4, "ground" => w + 0.9, "flower" => w + 2.0, "rock" => w + 1.5, _ => w + 1.9 };
-            let x = way(zz) + s * d;
+            let (q, side) = way(zz);
+            let (x, zz) = (q.x + side.x * s * d, q.z + side.z * s * d);
             if way_d(kind, x, zz) < 0.6 { continue; }
+            if kind == 0 && (stream_d(x, zz) < 3.0 || yard(x, zz) > 0.0 || road_d(x, zz) < d - 0.4 || height(0, x, zz) < 0.5) { continue; }
             let p = vec3(x, height(kind, x, zz) + if name == "road" { 0.05 } else { 0.0 }, zz);
-            let open = vec3(-s, 0.0, 0.0);
+            let open = -side * s;
             match name {
                 "flower" => {
                     let e = { let (m, r) = b.b(p); flower_bush(m, r, p, 0.75, open) };
@@ -487,10 +678,8 @@ fn seats(b: &mut Build, kind: usize, way: &dyn Fn(f32) -> f32, w: f32, n: i32) {
 
 /// the bird school beside the road of Son Tra
 fn school(b: &mut Build) {
-    let z = SCHOOL;
-    let y = road_y(z);
-    let x = road_x(z) - 21.0;
-    let p = vec3(x, y, z);
+    let p = school_at();
+    let (x, y, z) = (p.x, p.y, p.z);
     let (m, _) = b.b(p);
     m.wind = 0.0;
     let (wall, roof, blue): (C3, C3, C3) = ([1.0, 0.86, 0.52], [0.80, 0.36, 0.26], [0.40, 0.66, 0.80]);
@@ -570,7 +759,7 @@ fn trails(b: &mut Build, kind: usize) {
                 let o = vec3(o.x, height(kind, o.x, o.z), o.z);
                 let hh = hab(kind, o.x, o.z);
                 if way_d(kind, o.x, o.z) < 0.25 || o.y < 0.06 { continue; }
-                if kind == 0 && (o.x - road_x(o.z)).abs() < ROAD_W + 1.0 || kind == 2 && (o.x - path_x(o.z)).abs() < PATH_W + 0.4 || kind == 1 && (o.x > -2.0 && o.x < 34.0 || o.x < -68.0) { continue; }
+                if kind == 0 && (road_d(o.x, o.z) < ROAD_W + 1.0 || stream_d(o.x, o.z) < 1.4 || yard(o.x, o.z) > 0.2) || kind == 2 && (o.x - path_x(o.z)).abs() < PATH_W + 0.4 || kind == 1 && (o.x > -2.0 && o.x < 34.0 || o.x < -68.0) { continue; }
                 let k = b.r.f();
                 match hh {
                     Hab::Sand => { if o.y > 1.4 && k < 0.5 { let (m, r) = b.s(o); let z = r.r(0.25, 0.5); tuft(m, r, o, z, [0.70, 0.80, 0.42]); } }
@@ -590,8 +779,10 @@ fn trails(b: &mut Build, kind: usize) {
             let s = if hash2(turn, 90) < 0.5 { -1.0f32 } else { 1.0 };
             let put = |d: f32| { let o = p + s0 * s * (w.w + d); vec3(o.x, height(kind, o.x, o.z), o.z) };
             let open = -s0 * s;
-            let clear_of = |o: Vec3| way_d(kind, o.x, o.z) > 0.4;
-            let hh = if kind < 2 && w.look < 2 && matches!(hab(kind, p.x + 5.0, p.z), Hab::Rocks | Hab::Sand) { hab(kind, p.x + 5.0, p.z) } else { let o = put(2.0); hab(kind, o.x, o.z) };
+            let sea = if kind == 0 { seaward(p.x, p.z) } else { Vec3::X };
+            let clear_of = |o: Vec3| way_d(kind, o.x, o.z) > 0.4 && (kind != 0 || (road_d(o.x, o.z) > ROAD_W + 0.6 && stream_d(o.x, o.z) > 1.3 && yard(o.x, o.z) < 0.1));
+            if kind == 0 && road_d(p.x, p.z) < ROAD_W + 1.5 { continue; }
+            let hh = if kind < 2 && w.look < 2 && matches!(hab(kind, p.x + 5.0 * sea.x, p.z + 5.0 * sea.z), Hab::Rocks | Hab::Sand) { hab(kind, p.x + 5.0 * sea.x, p.z + 5.0 * sea.z) } else { let o = put(2.0); hab(kind, o.x, o.z) };
             let stone = |b: &mut Build, o: Vec3, sz: f32| {
                 let mut m = Mesh::new();
                 m.vary = 0.05;
@@ -615,22 +806,21 @@ fn trails(b: &mut Build, kind: usize) {
                 Hab::Sand => {
                     // the wet line of the beach, seawards of the trail
                     let mut o = p;
-                    for _ in 0..80 { if height(kind, o.x, o.z) < 0.14 { break; } o.x += 0.5; }
+                    for _ in 0..80 { if height(kind, o.x, o.z) < 0.14 { break; } o += sea * 0.5; }
                     let y = height(kind, o.x, o.z);
-                    b.perch("ground", vec3(o.x, y.max(0.02), o.z), -Vec3::X);
-                    if turn % 4 == 1 { let q = vec3(o.x - 1.6, height(kind, o.x - 1.6, o.z + 3.0), o.z + 3.0); stone(b, q, 0.5); }
-                    if turn % 3 == 0 { let mut o = p - Vec3::X * 7.0; o.y = height(kind, o.x, o.z); if clear_of(o) && o.y > 0.8 { dead(b, o, 2.4); } }
+                    b.perch("ground", vec3(o.x, y.max(0.02), o.z), -sea);
+                    if turn % 4 == 1 { let q = o - sea * 1.6 + vec3(-sea.z, 0.0, sea.x) * 3.0; let q = vec3(q.x, height(kind, q.x, q.z), q.z); stone(b, q, 0.5); }
+                    if turn % 3 == 0 { let mut o = p - sea * 7.0; o.y = height(kind, o.x, o.z); if clear_of(o) && o.y > 0.8 { dead(b, o, 2.4); } }
                 }
                 Hab::Rocks => {
                     if kind == 0 {
                         // big stones along the water
                         for k in 0..3 {
-                            let mut o = p + vec3(2.6, 0.0, (k as f32 - 1.0) * 2.6);
-                            for _ in 0..24 { if height(0, o.x, o.z) < 0.5 { break; } o.x += 0.4; }
-                            o.x += b.r.r(-0.8, 1.6);
-                            o.y = height(0, o.x, o.z).max(-0.5);
+                            let mut o = p + sea * 2.6 + vec3(-sea.z, 0.0, sea.x) * (k as f32 - 1.0) * 2.6;
+                            for _ in 0..24 { if height(0, o.x, o.z) < 0.5 { break; } o += sea * 0.4; }
+                            o += sea * b.r.r(-0.8, 1.6);
                             let sz = b.r.r(0.8, 1.7);
-                            o.x += (sz + 0.3 - way_d(0, o.x, o.z)).max(0.0);
+                            o += sea * (sz + 0.3 - way_d(0, o.x, o.z)).max(0.0);
                             o.y = height(0, o.x, o.z).max(-0.5);
                             let mut m = Mesh::new();
                             m.vary = 0.05;
@@ -639,7 +829,7 @@ fn trails(b: &mut Build, kind: usize) {
                             let y = top_of(&m, o.x, o.z).unwrap_or(o.y);
                             b.big[cell(o.x, o.z)].add(&m, Mat4::IDENTITY);
                             b.solid.push((o, sz * 0.8, sz * 0.5));
-                            if k != 1 || turn % 2 == 0 { b.perch("rock", vec3(o.x, y, o.z), -Vec3::X); }
+                            if k != 1 || turn % 2 == 0 { b.perch("rock", vec3(o.x, y, o.z), -sea); }
                         }
                     } else { let o = put(2.2 + 3.0 * hash2(turn, 3)); if clear_of(o) { stone(b, o, 0.6 + 0.5 * hash2(turn, 4)); } }
                 }
@@ -800,7 +990,7 @@ fn beach(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         house(m, r, p, w, d, h);
         for k in [-0.55f32, 0.0, 0.55] { b.solid.push((p + Vec3::Z * d * k, w + 0.5, h + 2.0)); }
     }
-    wires(b, 1, &|_| 6.2, -SZ + 14.0, Vec3::X);
+    wires(b, 1, &|z| (vec3(12.0, 0.0, z), Vec3::X), -5.8, (-SZ + 14.0, SZ - 2.0), 34.0);
     // coconut palms along the beach walk
     let mut z = -SZ + 8.0;
     while z < SZ - 6.0 {
@@ -839,11 +1029,11 @@ fn beach(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         b.big[cell(a, z + 1.0)].quad(vec3(a - 1.2, y(a - 1.2, z), z), vec3(c - 1.2, y(c - 1.2, z + 2.0), z + 2.0), vec3(c + 1.2, y(c + 1.2, z + 2.0), z + 2.0), vec3(a + 1.2, y(a + 1.2, z), z), [0.88, 0.76, 0.58]);
         z += 2.0;
     }
-    seats(b, 1, &park_x, 1.2, 56);
+    seats(b, 1, &by_z(park_x), 1.2, 56, (-SZ + 12.0, SZ - 12.0));
     trails(b, 1);
     shallows(b, 1, 60, (-64.0, -20.0), (152.0, 250.0), Vec3::ZERO);
-    verge(b, 1, 4000, &park_x, 1.2, 7.0, (-438.0, 136.0));
-    verge(b, 1, 1900, &|_| 20.0, 1.0, 3.6, (-SZ + 3.0, SZ - 3.0));
+    verge(b, 1, 4000, &by_z(park_x), 1.2, 7.0, (-438.0, 136.0));
+    verge(b, 1, 1900, &|z| (vec3(20.0, 0.0, z), Vec3::X), 1.0, 3.6, (-SZ + 3.0, SZ - 3.0));
     // scrub and reeds on the river bank
     for i in 0..380 {
         let z = b.r.r(-442.0, 442.0);
@@ -881,7 +1071,7 @@ fn beach(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
             b.solid.push((q, 0.12, 2.6));
         }
     }
-    verge(b, 1, 3100, &|_| -71.3, 2.0, 6.0, (-SZ + 3.0, SZ - 3.0));
+    verge(b, 1, 3100, &|z| (vec3(-71.3, 0.0, z), Vec3::X), 2.0, 6.0, (-SZ + 3.0, SZ - 3.0));
     for z in [-34.0f32, -26.0, -18.0, -10.0, -4.0, -216.0, -206.0, -196.0, -186.0, -176.0, -166.0] {
         let x = -86.0 - 2.0 * hash2(z as i32, 3);
         b.perch("ground", vec3(x, height(1, x, z), z), Vec3::X);
@@ -1054,8 +1244,8 @@ fn bach_ma(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         b.perch(if i % 3 == 2 { "bough" } else { "branch" }, seat, vec3(-s, 0.0, -0.3).normalize());
         b.perches.last_mut().unwrap().along = (e - a).normalize();
     }
-    under(b, 2, 6600, &path_x, PATH_W + 1.0, 28.0);
-    seats(b, 2, &path_x, PATH_W, 58);
+    under(b, 2, 6600, &by_z(path_x), PATH_W + 1.0, 28.0, (-SZ + 2.0, SZ - 2.0));
+    seats(b, 2, &by_z(path_x), PATH_W, 58, (-SZ + 12.0, SZ - 12.0));
     trails(b, 2);
     // the open rocks of the lookout
     for i in 0..26 {
@@ -1073,7 +1263,7 @@ fn bach_ma(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         b.solid.push((p, sz * 0.8, sz * 0.5));
         b.perch("rock", vec3(x, y, z), to_way(2, p));
     }
-    verge(b, 2, 5400, &path_x, PATH_W, PATH_W + 2.6, (-SZ + 2.0, SZ - 2.0));
+    verge(b, 2, 5400, &by_z(path_x), PATH_W, PATH_W + 2.6, (-SZ + 2.0, SZ - 2.0));
     for (i, z) in [-430.0f32, -396.0, -352.0, -318.0, -301.0, -280.0, -262.0, -240.0, -222.0, -208.0, -160.0, -120.0, -84.0, -47.0, -8.0, 33.0, 70.0, 104.0, 150.0, 190.0, 236.0, 272.0, 318.0, 352.0, 398.0, 431.0].into_iter().enumerate() {
         let s = if i % 2 == 0 { 1.0f32 } else { -1.0 };
         let x = path_x(z) + s * (PATH_W + 2.0);

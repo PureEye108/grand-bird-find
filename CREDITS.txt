@@ -109,6 +109,14 @@ Months and places: GBIF records (www.gbif.org), read 28 and 30 Dec 2026, and Le 
 the areas 16.02-16.10 N, 108.19-108.26 E and 16.10-16.30 N, 107.75-107.97 E, as a share of all bird records of the month.
 Lens and binocular prices: from "game data.zip".
 
+THE REAL MAP OF SON TRA
+Coast, roads and trails: (c) OpenStreetMap contributors, Open Database License (www.openstreetmap.org/copyright).
+Heights: AWS Terrain Tiles (registry.opendata.aws/terrain-tiles), from public elevation data such as SRTM.
+The 14 named places: survey points in Le D. et al. 2024 (see FACTS). 10 m outside = 1 m in the game, heights 7 to 1.
+Changed for the game: roads made smooth and wider, sandy beaches 100 m wider. Streams follow the lowest line of the real
+hills. The trails to Golden Sand Beach, above the Bamboo Garden, to the Dry Bridge and along the shores were added.
+Trees, houses, power lines and the school are not real ones.
+
 HOMES, FOOD AND HABITS OF THE BIRDS
 Homes: the "where" line of each bird in "game data.zip". Food and fun facts: Wikipedia articles of the species (English,
 CC BY-SA 4.0), read 30 Dec 2026, shortened and written in own words. The lessons of the school (camera, ethics) are general

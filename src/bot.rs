@@ -15,6 +15,7 @@ impl Bot {
     }
     /// nearest points of the path up to the point next to the goal
     fn route(&mut self, g: &Game, to: Vec3) {
+        if g.place.kind == 0 { self.way = g.place.route(g.pos, to, false).into_iter().skip(1).collect(); return; }
         let p = &g.place.path;
         let near = |q: Vec3| (0..p.len()).min_by(|a, b| p[*a].distance(q).total_cmp(&p[*b].distance(q))).unwrap();
         // walk over the graph of path points (neighbours closer than 6.5 m, or a free crossing)
@@ -138,6 +139,8 @@ pub fn rounds(n: u32, minutes: f32) {
         for r in 0..n {
             let (hour, month) = ([6.2, 15.6, 8.5][r as usize % 3], [2, 10, 6][r as usize % 3]);
             let mut g = Game::new(crate::place::Place::build(kind), 1000 + r * 77 + kind as u32, hour, month);
+            // in Son Tra every round begins at another real place
+            if kind == 0 { let q = crate::land::real().names[(r as usize * 5 + 13) % 14].1; let p = *g.place.path.iter().min_by(|a, b| vec2(a.x, a.z).distance(q).total_cmp(&vec2(b.x, b.z).distance(q))).unwrap(); g.pos = p; g.fill(); }
             if r == 0 { let mut k: std::collections::BTreeMap<&str, usize> = Default::default(); for p in &g.place.perches { *k.entry(p.kind).or_default() += 1; } println!("place {kind}: seats {k:?}, triangles {}", g.place.chunks.iter().map(|c| c.mesh.v.len() / 3).sum::<usize>());
                 for (i, s) in SPECIES.iter().enumerate() { if s.month[kind].iter().any(|x| *x > 0.0) {
                     let mut k: std::collections::BTreeMap<String, usize> = Default::default();
@@ -146,7 +149,7 @@ pub fn rounds(n: u32, minutes: f32) {
                         *k.entry(format!("{:?}", p.hab)).or_default() += 1;
                         // nearest open water around the seat
                         let mut d = 99.0f32;
-                        for a in 0..24 { for r in 0..70 { let (x, z) = (p.pos.x + (a as f32 * 0.2618).cos() * r as f32 * 0.5, p.pos.z + (a as f32 * 0.2618).sin() * r as f32 * 0.5); let h = crate::place::height(kind, x, z); if (kind != 2 && h < 0.0) || ((x - crate::place::path_x(z) - crate::land::STREAM).abs() < 1.7 && kind == 2) || (kind == 0 && (z - crate::land::BROOK).abs() < 0.9 && (x - crate::place::road_x(z)).abs() > 4.0) { d = d.min(r as f32 * 0.5); } } }
+                        for a in 0..24 { for r in 0..70 { let (x, z) = (p.pos.x + (a as f32 * 0.2618).cos() * r as f32 * 0.5, p.pos.z + (a as f32 * 0.2618).sin() * r as f32 * 0.5); let h = crate::place::height(kind, x, z); if (kind != 2 && h < 0.0) || ((x - crate::place::path_x(z) - crate::land::STREAM).abs() < 1.7 && kind == 2) || (kind == 0 && crate::land::stream_d(x, z) < 0.9) { d = d.min(r as f32 * 0.5); } } }
                         far = far.max(d);
                     }
                     println!("  {:9} {k:?}  farthest from water {far:.0} m{}", s.id, if k.values().sum::<usize>() < 5 { "   FEW SEATS" } else { "" });
@@ -167,19 +170,124 @@ pub fn rounds(n: u32, minutes: f32) {
 }
 
 /// driving, flying birds, light: things the walking robot does not test
-pub fn chauffeur(g: &Game, goal: f32, stop: bool) -> Input {
+pub fn chauffeur(g: &Game, goal: Vec3, stop: bool) -> Input {
     let Some(i) = g.drive else { return Input::default() };
-    let s = (goal - g.pos.z).signum();
-    let left = (goal - g.pos.z).abs();
-    let z = g.pos.z + s * (6.0 + g.speed * 0.6).min(left + 2.0);
-    let v = vec3(crate::place::road_x(z) - g.pos.x, 0.0, z - g.pos.z);
-    let dy = wrap(Game::yaw_to(v) - g.cars[i].yaw);
-    let gas = if stop && left < g.speed * 1.1 { if g.speed > 0.4 { -0.8 } else { 0.0 } } else if dy.abs() > 1.2 { 0.25 } else { 1.0 };
+    let (z, left);
+    if g.place.kind == 0 {
+        // follow the roads: a point some metres ahead
+        let r = g.place.route(g.pos, goal, true);
+        let ahead = 5.0 + g.speed * 0.55;
+        left = r.windows(2).skip(1).map(|w| w[0].distance(w[1])).sum::<f32>();
+        let mut l = 0.0;
+        let mut q = r[r.len() - 1];
+        for w in r[1..].windows(2).rev() { q = w[0]; l += w[0].distance(w[1]); if l > ahead { break; } }
+        z = q;
+    } else {
+        let s = (goal.z - g.pos.z).signum();
+        left = (goal.z - g.pos.z).abs();
+        let zz = g.pos.z + s * (6.0 + g.speed * 0.6).min(left + 2.0);
+        z = vec3(crate::place::path_x(zz), 0.0, zz);
+    }
+    let dy = wrap(Game::yaw_to(vec3(z.x - g.pos.x, 0.0, z.z - g.pos.z)) - g.cars[i].yaw);
+    let gas = if stop && left < g.speed * 1.1 { if g.speed > 0.4 { -0.8 } else { 0.0 } } else if dy.abs() > 1.2 { 0.25 } else if g.speed > 8.0 && dy.abs() > 0.35 { -0.3 } else { 1.0 };
     Input { mv: vec2(-dy * 2.2, gas), ..Default::default() }
 }
-pub fn checks() {
+/// Son Tra: drive to the end of every road, look for leaves at eye height
+fn tour() {
     let dt = 1.0 / 30.0;
-    for kind in 0..3 {
+    for car in 0..2u8 {
+        let mut g = Game::new(crate::place::Place::build(0), 77, 9.0, 2);
+        let i = g.cars.iter().position(|c| c.kind == car).unwrap();
+        g.pos = g.cars[i].pos + vec3(0.6, 0.0, 0.6);
+        g.update(dt, &Input { enter: true, ..Default::default() });
+        let mut goals: Vec<(String, Vec3)> = vec![];
+        for (r, l) in crate::land::real().roads.iter().zip(crate::land::roads()) { goals.push((format!("{} start", r.0), l[0])); goals.push((format!("{} end", r.0), *l.last().unwrap())); }
+        for (name, q) in goals {
+            let (mut t, mut crash, mut top, mut out, mut low, mut green, mut near, mut all) = (0.0, 0, 0.0f32, 0.0f32, 0, 0, 0, 0);
+            let mut deep = 0;
+            let (mut slow, mut back, mut backs) = (0.0f32, 0.0f32, 0);
+            while vec2(g.pos.x - q.x, g.pos.z - q.z).length() > 6.0 && t < 500.0 {
+                t += dt;
+                let mut inp = chauffeur(&g, q, false);
+                // against a bank: back up and turn, as a person would
+                if g.speed < 0.6 { slow += dt; } else if back <= 0.0 { slow = 0.0; }
+                if slow > 4.0 { back = 1.6; slow = 0.0; backs += 1; }
+                if back > 0.0 { back -= dt; inp.mv = vec2(-inp.mv.x, -1.0); }
+                let ev = g.update(dt, &inp);
+                crash += ev.iter().filter(|e| matches!(e, Ev::Crash)).count();
+                top = top.max(g.speed);
+                out = out.max(crate::land::road_d(g.pos.x, g.pos.z));
+                if g.pos.y < crate::place::height(0, g.pos.x, g.pos.z) - 0.8 { low += 1; }
+                if crate::place::height(0, g.pos.x, g.pos.z) < 0.3 { deep += 1; }
+                if g.place.leaves(g.third().0, 0.0) { green += 1; }
+                near += (g.pos.distance(g.third().0) < 2.2) as i32; all += 1;
+            }
+            println!("drive {} to {name}: {}{t:.0} s, top {:.0} km/h, crashes {crash}, farthest from the middle of the road {out:.1} m, below ground {low}, in water {deep}, backed up {backs}, camera in leaves {green}, too near {near} of {all}", ["scooter", "jeep"][car as usize], if t >= 500.0 { "STUCK, " } else { "" }, top * 3.6);
+            if t >= 500.0 { println!("   at {:?}", g.pos); g.cars[g.drive.unwrap()].pos = q; g.pos = q; }
+        }
+        if car == 0 {
+            let (mut bad, mut n, mut at) = (0, 0, vec![]);
+            for z in -350..350 { for x in -700..710 { let (x, z) = (x as f32, z as f32); if crate::land::road_d(x, z) < 2.6 || crate::land::way_d(0, x, z) < 0.8 { n += 1; if g.place.leaves(vec3(x, g.floor(x, z) + 1.7, z), 0.0) { bad += 1; if at.len() < 8 { at.push((x as i32, z as i32)); } } } } }
+            println!("roads and trails place 0: {n} spots, tree crown at eye height on {bad} {at:?}");
+            // everybody can walk every trail
+            for (k, w) in crate::land::ways(0).iter().enumerate() {
+                g.drive = None;
+                let mut worst = 0.0f32;
+                for s in w.p.windows(2) { worst = worst.max((s[1].y - s[0].y).abs() / vec2(s[1].x - s[0].x, s[1].z - s[0].z).length().max(0.1)); }
+                g.pos = w.p[0];
+                g.view = View::Walk;
+                let (mut j, mut t) = (1, 0.0);
+                while j < w.p.len() && t < 300.0 { t += dt; let q = w.p[j]; let v = vec3(q.x - g.pos.x, 0.0, q.z - g.pos.z); if v.length() < 1.2 { j += 1; continue; } g.yaw = Game::yaw_to(v); g.update(dt, &Input { mv: vec2(0.0, 1.0), run: true, ..Default::default() }); }
+                println!("  trail {k}: {} points, steepest {worst:.2}, {}", w.p.len(), if j == w.p.len() { format!("walked in {t:.0} s") } else { format!("STUCK at {:?}", g.pos) });
+            }
+            for r in crate::land::roads() { let w = r.windows(2).map(|s| (s[1].y - s[0].y).abs() / 2.5).fold(0.0, f32::max); print!("steepest road {w:.2}  "); }
+            println!();
+            for (k, n) in crate::land::real().names.iter().enumerate() { let d = crate::land::road_d(n.1.x, n.1.y).min(crate::land::way_d(0, n.1.x, n.1.y)); println!("  place {} {}: {:.0} m from a way, height {:.1}, {:?}", k + 1, n.0[0], d, crate::place::height(0, n.1.x, n.1.y), crate::land::hab(0, n.1.x, n.1.y)); }
+        }
+    }
+}
+/// the autopilot in all places, to every named place and to random spots
+pub fn pilots() {
+    let dt = 1.0 / 30.0;
+    for kind in 0..3 { for car in 0..2u8 {
+        let mut g = Game::new(crate::place::Place::build(kind), 5, 9.0, 2);
+        let i = g.cars.iter().position(|c| c.kind == car).unwrap();
+        g.drive = Some(i); g.pos = g.cars[i].pos;
+        let mut r = Rng(99 + car as u32);
+        let mut goals: Vec<Vec2> = if kind == 0 { crate::land::real().names.iter().map(|n| n.1).collect() } else { vec![] };
+        for _ in 0..14 { goals.push(vec2(r.r(-0.9, 0.9) * if kind == 0 { 600.0 } else { 90.0 }, r.r(-0.95, 0.95) * crate::place::sz(kind))); }
+        let (mut bad, mut crash, mut jumps, mut off, mut all, mut dist, mut worst) = (0, 0, 0, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        for q in &goals {
+            let v = g.plan(q.x, q.y);
+            let line = v.clone();
+            let end = v[0];
+            dist += v.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+            g.pilot = Some(Pilot::new(v));
+            let mut t = 0.0;
+            loop {
+                let old = g.pos;
+                let (inp, there) = g.pilot_step(dt);
+                let moved = g.pos.distance(old) > 1.0;
+                if moved { jumps += 1; println!("    put forward at {old:?}"); }
+                crash += g.update(dt, &inp).iter().filter(|e| matches!(e, Ev::Crash)).count();
+                t += dt;
+                if t < 0.05 { let d = line.iter().map(|p| vec2(p.x - g.pos.x, p.z - g.pos.z).length()).fold(99.0, f32::min); if d > 12.0 { println!("    starts {d:.0} m from its way: {:?} to {q:?}, points {}", g.pos, line.len()); } }
+                off = off.max(line.iter().map(|p| vec2(p.x - g.pos.x, p.z - g.pos.z).length()).fold(99.0, f32::min));
+                if there { break; }
+                if t > 400.0 { bad += 1; println!("    NOT THERE {q:?} at {:?}", g.pos); g.pilot = None; break; }
+            }
+            g.pilot = None;
+            worst = worst.max(vec2(g.pos.x - end.x, g.pos.z - end.z).length());
+            all += t;
+        }
+        println!("autopilot place {kind} {}: {} trips, {dist:.0} m in {all:.0} s ({:.0} km/h), not arrived {bad}, crashes {crash}, put forward {jumps}, farthest from the way {off:.1} m, stops within {worst:.1} m", ["scooter", "jeep"][car as usize], goals.len(), dist / all * 3.6);
+    } }
+}
+pub fn checks() {
+    pilots();
+    let dt = 1.0 / 30.0;
+    tour();
+    for kind in 1..3 {
         for car in 0..2u8 {
             let mut g = Game::new(crate::place::Place::build(kind), 77, 9.0, 2);
             let Some(i) = g.cars.iter().position(|c| c.kind == car) else { continue };
@@ -187,7 +295,7 @@ pub fn checks() {
             let ev = g.update(dt, &Input { enter: true, ..Default::default() });
             let on = ev.iter().any(|e| matches!(e, Ev::Ride));
             // to the south end, then to the north end
-            let line = |z: f32| match kind { 0 => crate::place::road_x(z), 1 => if car == 1 { 12.0 } else { 26.5 }, _ => crate::place::path_x(z) };
+            let line = |z: f32| match kind { 1 => if car == 1 { 12.0 } else { 26.5 }, _ => crate::place::path_x(z) };
             let (mut green, mut near, mut all) = (0, 0, 0);
             let (mut crash, mut t, mut top, mut out, mut low) = (0, 0.0, 0.0f32, 0.0f32, 0);
             for goal in [430.0f32, -430.0] {
@@ -234,15 +342,15 @@ pub fn checks() {
         for sh in [2usize, 3, 5, 7] {
             let (mut n, mut good, mut sizes) = (0, 0, 0.0);
             for k in 0..60 {
-                g.hour = 9.0; g.view = View::Walk; g.pos = vec3(2.0, 15.0, -60.0); g.fill();
+                g.hour = 9.0; g.view = View::Walk; g.pos = g.place.start.0; g.fill();
                 let Some(b) = g.birds.iter().position(|b| b.sp != sp) else { break };
-                let Some(p) = g.free_perch(sp, 0.0, 9999.0, vec3(0.0, 0.0, 0.0)) else { break };
+                let Some(p) = g.free_perch(sp, 0.0, 9999.0, g.place.start.0) else { break };
                 let q = g.place.perches[p].pos;
                 let open = g.place.perches[p].open;
                 let a0 = k as f32 * 0.7;
                 g.birds[b].sp = sp; g.birds[b].perch = p; g.birds[b].pos = q;
                 g.birds[b].state = if sp_id == "eagle" { State::Soar { a: a0 } } else { State::Sally { a: 0.0 } };
-                g.pos = if sp_id == "eagle" { vec3(48.0, 0.0, q.z) } else { q + open * 9.0 };
+                g.pos = if sp_id == "eagle" { let w = crate::land::ways(0).iter().flat_map(|w| w.p.iter()).min_by(|a, b| a.distance(q).total_cmp(&b.distance(q))).unwrap(); *w } else { q + open * 9.0 };
                 g.pos.y = g.floor(g.pos.x, g.pos.z);
                 g.view = View::Camera; g.lens = 0; g.mm = 300.0;
                 let ev_ = g.ev();
@@ -265,7 +373,7 @@ pub fn checks() {
     }
     // is there always a right setting with the first lens?
     let (mut worst, mut bad) = (0.0f32, 0);
-    for h in 52..186 { g.hour = h as f32 * 0.1; for z in [-190.0f32, -60.0, 57.0] { for x in [2.0f32, 48.0, -60.0] { g.pos = vec3(x, 0.0, z); for sh in [2usize, 5] {
+    for h in 52..186 { g.hour = h as f32 * 0.1; for z in ["beach", "bamboo", "south"] { for x in [0usize, 9, 20] { let w = &crate::land::trail(z).p; g.pos = w[x.min(w.len() - 1)]; for sh in [2usize, 5] {
         let b = (0..9).flat_map(|i| (3..9).map(move |a| (a, i))).map(|(a, i)| { g.dial = Dial { manual: true, sh, ap: a, iso: i }; g.over().abs() }).fold(9e9, f32::min);
         worst = worst.max(b); if b > 1.05 { bad += 1; } } } } }
     println!("light: best possible error {worst:.2} steps in the worst case, {bad} moments without a good setting");

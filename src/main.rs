@@ -26,5 +26,6 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(|s| s == "rounds").unwrap_or(false) { bot::rounds(3, a.get(2).and_then(|x| x.parse().ok()).unwrap_or(12.0)); return; }
     if a.get(1).map(|s| s == "checks").unwrap_or(false) { bot::checks(); return; }
+    if a.get(1).map(|s| s == "pilots").unwrap_or(false) { bot::pilots(); return; }
     macroquad::Window::from_config(conf(), app::run());
 }

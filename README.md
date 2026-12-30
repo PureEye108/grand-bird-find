@@ -15,12 +15,18 @@ A friend lends you an old camera. You walk, drive a scooter and crawl over the s
 | ![Habitats](docs/habitats.webp) | ![Map](docs/map.webp) |
 | **The field book** | **On a phone** |
 | ![Field book](docs/book.webp) | ![Buttons for two thumbs](docs/phone.webp) |
+| **The camera and its settings** | **Binoculars** |
+| ![Camera](docs/camera.webp) | ![Binoculars](docs/binoculars.webp) |
 
 ## In the game
 
 - 19 missions, a bird school with three lessons: know the birds, nature and ethics, how a camera works.
-- Walk, crouch or crawl. Lower means you can come nearer.
-- Binoculars, scooter, jeep, bicycle, big map and mini map.
+- Son Tra is the real map of the mountain, ten times smaller: coast, hills, streams, main roads and 14 named places. Red points show the way to the mission.
+- Walk, run, crouch or crawl. Lower means you can come nearer.
+- Autopilot: on a scooter or jeep, open the map and click on a place.
+- Very wide binoculars: yellow rings show where birds sit, the wheel brings them near.
+- A better photo of the same bird pays again.
+- Scooter, jeep, bicycle, big map and mini map.
 - After the camera lesson: your own shutter, aperture and ISO. Birds in flight need a fast shutter.
 - Real photo, real call, habitat, food and months for every bird, always with the name of the author.
 
@@ -28,11 +34,11 @@ A friend lends you an old camera. You walk, drive a scooter and crawl over the s
 
 | | Computer | Phone, held sideways |
 |---|---|---|
-| Walk, drive | W A S D, Shift runs | left thumb |
+| Walk, drive | W A S D, R or Shift runs | left thumb |
 | Turn | mouse | right thumb |
-| Walk, crouch, crawl | 1 2 3 | three figures |
+| Walk, run, crouch, crawl | 1 R 2 3 | four figures |
 | Camera, photo | hold right mouse, left mouse | round buttons |
-| Binoculars | F | round button |
+| Binoculars | F, wheel for wide or near | round button, + and - |
 | Get on, pick up, go in | E | touch the sign |
 | Map, missions, field book | M, J, Tab | touch the small map or the mission card |
 | Music, sounds | N, K | buttons at the top |
@@ -57,4 +63,4 @@ Rust with [macroquad](https://github.com/not-fl3/macroquad) and its own small re
 
 The school, its teacher, the rubbish and the wire traps are invented for the story. The bird facts are not.
 
-Made by Phùng Quang Hưng with the help of AI (Claude). Code: MIT. Photos, calls, letters, music: see `CREDITS.txt`.
+Made by Phùng Quang Hưng with the help of AI (Claude). Code: MIT. Map data in `assets/map`: © OpenStreetMap contributors, ODbL (made by `tools/sontra_map.py`). Photos, calls, letters, music: see `CREDITS.txt`.

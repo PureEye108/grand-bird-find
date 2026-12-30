@@ -9,9 +9,9 @@ use crate::{animals, species};
 use macroquad::math::*;
 
 struct Model { body: usize, head: usize, fly: usize, fly_head: usize, wing: Option<usize>, pivot: Vec3, fly_pivot: Vec3, shoulder: Vec3 }
-struct ChunkId { id: usize, c: Vec3, r: f32, small: bool }
+struct ChunkId { id: usize, c: Vec3, r: f32, size: u8, mid: Vec2 }
 
-pub struct View3 {
+pub struct View3 { wide: bool,
     pub gfx: Gfx, chunks: Vec<ChunkId>, far: usize, sky: usize, sky_h: f32,
     hi: Vec<Option<Model>>, lo: Vec<Option<Model>>,
     person: [usize; 4], teacher: [usize; 4], bike: [usize; 2], cars: [usize; 4], junk: [usize; 4], pub person_look: people::Look, branch: usize,
@@ -65,7 +65,7 @@ impl View3 {
         let junk = [gfx.upload(&crate::things::rubbish(0)), gfx.upload(&crate::things::rubbish(1)), gfx.upload(&crate::things::rubbish(2)), gfx.upload(&crate::things::snare())];
         let tb = people::build(&people::Look { who: 3, shirt: 6, pants: 1, hat: 0, hatc: 0 });
         let teacher = [gfx.upload(&tb.torso), gfx.upload(&tb.head), gfx.upload(&tb.arm), gfx.upload(&tb.leg)];
-        let mut v = View3 { gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, bike, cars, junk, person_look: people::Look::default(), branch, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
+        let mut v = View3 { wide: false, gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, bike, cars, junk, person_look: people::Look::default(), branch, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
         v.dress(people::Look::default());
         v
     }
@@ -79,9 +79,10 @@ impl View3 {
         for c in self.chunks.drain(..) { self.gfx.free(c.id); }
         for c in &mut p.chunks {
             let id = self.gfx.upload(&c.mesh);
-            self.chunks.push(ChunkId { id, c: c.c, r: c.r, small: c.small });
+            self.chunks.push(ChunkId { id, c: c.c, r: c.r, size: c.size, mid: c.mid });
             c.mesh = Mesh::new();
         }
+        self.wide = p.kind == 0;
         self.gfx.replace(self.far, &p.far);
         p.far = Mesh::new();
         self.sky_h = -99.0;
@@ -244,8 +245,12 @@ impl View3 {
             let v = c.c - cam.pos;
             let d = v.length();
             let seen = d < c.r || { let a = (v.dot(cam.dir) / d).clamp(-1.0, 1.0).acos(); a - (c.r / d).min(1.0).asin() < ang };
-            let far = if c.small { if zoom { 95.0 } else { 62.0 } } else { 420.0 };
-            let sh = c.c.distance(mid) < c.r + sr * 1.3 && !(c.small && !zoom && d > 45.0);
+            // far away the forest is one simple green skin
+            let whole = vec2(cam.pos.x, cam.pos.z).distance(c.mid) < if zoom { 390.0 } else { 270.0 };
+            if self.wide && c.size == 2 && whole || self.wide && c.size == 0 && !whole { continue; }
+            let small = c.size == 1;
+            let far = match c.size { 1 => if zoom { 95.0 } else { 62.0 }, 0 => 420.0, _ => 2000.0 };
+            let sh = c.c.distance(mid) < c.r + sr * 1.3 && !(small && !zoom && d > 45.0) && c.size != 2;
             let seen = seen && d - c.r < far;
             if seen || sh { all.push(Item { mesh: c.id, model: Mat4::IDENTITY, shadow: sh, fill: 0.0 }); }
         }
@@ -281,7 +286,7 @@ impl View3 {
         for b in &g.birds {
             let v = b.pos - cam.pos;
             let d = v.length();
-            if d > 170.0 || (d > 3.0 && v.dot(cam.dir) < -2.0) { continue; }
+            if d > 430.0 || (d > 3.0 && v.dot(cam.dir) < -2.0) { continue; }
             let px = SPECIES[b.sp].cm / 100.0 / (2.0 * d * (cam.fov * 0.5).tan()) * 1080.0;
             if px < 1.2 { continue; }
             let hi = px > 70.0;
