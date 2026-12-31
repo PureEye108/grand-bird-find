@@ -1,5 +1,10 @@
 # Grand Bird Find
 
+> [!IMPORTANT]
+> **Not distributed in Vietnam.** This game is not offered to people in Vietnam. Please do not download, play or share it there. The browser version is closed for Vietnamese addresses.
+>
+> **Không phát hành tại Việt Nam.** Trò chơi này không dành cho người chơi ở Việt Nam. Vui lòng không tải về, không chơi và không chia sẻ tại Việt Nam.
+
 *Đi tìm chim.* A small, cute low poly game about real birds of Vietnam and six other countries. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
 
 **[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Game page](https://pureeye.art/software/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
