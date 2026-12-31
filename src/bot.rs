@@ -1,6 +1,6 @@
 //! The computer player: walks, finds, goes slowly, takes the picture, answers. For tests and for the film.
 use crate::data::*;
-use crate::game::*;
+use crate::outing::*;
 use crate::mesh::Rng;
 use macroquad::math::*;
 
@@ -14,7 +14,7 @@ impl Bot {
         Bot { target: None, way: vec![], wait: 0.0, aim_t: 0.0, side: 0.0, side_t: 0.0, goal: Vec3::ZERO, rep: Report::default(), rng: Rng(seed | 1), skip: vec![], on_target: 0.0, done: vec![] }
     }
     /// nearest points of the path up to the point next to the goal
-    fn route(&mut self, g: &Game, to: Vec3) {
+    fn route(&mut self, g: &Outing, to: Vec3) {
         if g.place.kind == 0 { self.way = g.place.route(g.pos, to, false).into_iter().skip(1).collect(); return; }
         let p = &g.place.path;
         let near = |q: Vec3| (0..p.len()).min_by(|a, b| p[*a].distance(q).total_cmp(&p[*b].distance(q))).unwrap();
@@ -38,7 +38,7 @@ impl Bot {
         let mut c = e;
         while c != usize::MAX { self.way.push(p[c]); c = from[c]; }
     }
-    pub fn think(&mut self, g: &Game, dt: f32) -> Input {
+    pub fn think(&mut self, g: &Outing, dt: f32) -> Input {
         let mut i = Input::default();
         for s in &mut self.skip { s.1 -= dt; }
         self.skip.retain(|s| s.1 > 0.0);
@@ -76,7 +76,7 @@ impl Bot {
             if g.view != View::Camera { return i; }
             let v = (p - g.eye()).normalize();
             let l = g.look();
-            let dy = wrap(Game::yaw_to(v) - Game::yaw_to(l));
+            let dy = wrap(Outing::yaw_to(v) - Outing::yaw_to(l));
             let dp = v.y.asin() - l.y.asin();
             let mv = vec2(dy, dp) * (dt * 6.0).min(1.0);
             let mx = 0.9 * dt;
@@ -99,7 +99,7 @@ impl Bot {
             g.pos + (f * if d > want { 1.0 } else { -0.3 } + r * self.side * 1.5) * 3.0
         } };
         let v = vec3(to.x - g.pos.x, 0.0, to.z - g.pos.z);
-        let dy = wrap(Game::yaw_to(v) - g.yaw);
+        let dy = wrap(Outing::yaw_to(v) - g.yaw);
         i.turn.x = dy.clamp(-2.2 * dt, 2.2 * dt);
         i.turn.y = (0.02 - g.pitch) * (dt * 2.0).min(1.0);
         i.mv = vec2(-dy.sin(), dy.cos().max(0.0));
@@ -110,7 +110,7 @@ impl Bot {
         if g.stuck > 1.5 { let q = ((g.pos.x / 4.0) as i32 * 4, (g.pos.z / 4.0) as i32 * 4); if !self.rep.stuck.contains(&q) { self.rep.stuck.push(q); } i.mv.x += if (g.t * 0.5) as i32 % 2 == 0 { 1.5 } else { -1.5 }; }
         i
     }
-    pub fn watch(&mut self, g: &Game, ev: &[Ev]) {
+    pub fn watch(&mut self, g: &Outing, ev: &[Ev]) {
         let h = crate::place::height(g.place.kind, g.pos.x, g.pos.z);
         if g.pos.y < h - 0.6 || !g.pos.is_finite() { self.rep.falls += 1; }
         for e in ev {
@@ -139,7 +139,7 @@ pub fn rounds(n: u32, minutes: f32) {
     for kind in (0..crate::place::NP).filter(|k| only.map_or(true, |o| o == *k)) {
         for r in 0..n {
             let (hour, month) = ([6.2, 15.6, 8.5][r as usize % 3], [2, 10, 6][r as usize % 3]);
-            let mut g = Game::new(crate::place::Place::build(kind), 1000 + r * 77 + kind as u32, hour, month);
+            let mut g = Outing::new(crate::place::Place::build(kind), 1000 + r * 77 + kind as u32, hour, month);
             // in Son Tra every round begins at another real place
             if kind == 0 { let q = crate::land::real().names[(r as usize * 5 + 13) % 14].1; let p = *g.place.path.iter().min_by(|a, b| vec2(a.x, a.z).distance(q).total_cmp(&vec2(b.x, b.z).distance(q))).unwrap(); g.pos = p; g.fill(); }
             if r == 0 { let mut k: std::collections::BTreeMap<&str, usize> = Default::default(); for p in &g.place.perches { *k.entry(p.kind).or_default() += 1; } println!("place {kind}: seats {k:?}, triangles {}", g.place.chunks.iter().map(|c| c.mesh.v.len() / 3).sum::<usize>());
@@ -171,7 +171,7 @@ pub fn rounds(n: u32, minutes: f32) {
 }
 
 /// driving, flying birds, light: things the walking robot does not test
-pub fn chauffeur(g: &Game, goal: Vec3, stop: bool) -> Input {
+pub fn chauffeur(g: &Outing, goal: Vec3, stop: bool) -> Input {
     let Some(i) = g.drive else { return Input::default() };
     let (z, left);
     if g.place.kind == 0 {
@@ -189,7 +189,7 @@ pub fn chauffeur(g: &Game, goal: Vec3, stop: bool) -> Input {
         let zz = g.pos.z + s * (6.0 + g.speed * 0.6).min(left + 2.0);
         z = vec3(crate::place::path_x(zz), 0.0, zz);
     }
-    let dy = wrap(Game::yaw_to(vec3(z.x - g.pos.x, 0.0, z.z - g.pos.z)) - g.cars[i].yaw);
+    let dy = wrap(Outing::yaw_to(vec3(z.x - g.pos.x, 0.0, z.z - g.pos.z)) - g.cars[i].yaw);
     let gas = if stop && left < g.speed * 1.1 { if g.speed > 0.4 { -0.8 } else { 0.0 } } else if dy.abs() > 1.2 { 0.25 } else if g.speed > 8.0 && dy.abs() > 0.35 { -0.3 } else { 1.0 };
     Input { mv: vec2(-dy * 2.2, gas), ..Default::default() }
 }
@@ -197,7 +197,7 @@ pub fn chauffeur(g: &Game, goal: Vec3, stop: bool) -> Input {
 fn tour() {
     let dt = 1.0 / 30.0;
     for car in 0..2u8 {
-        let mut g = Game::new(crate::place::Place::build(0), 77, 9.0, 2);
+        let mut g = Outing::new(crate::place::Place::build(0), 77, 9.0, 2);
         let i = g.cars.iter().position(|c| c.kind == car).unwrap();
         g.pos = g.cars[i].pos + vec3(0.6, 0.0, 0.6);
         g.update(dt, &Input { enter: true, ..Default::default() });
@@ -238,7 +238,7 @@ fn tour() {
                 g.pos = w.p[0];
                 g.view = View::Walk;
                 let (mut j, mut t) = (1, 0.0);
-                while j < w.p.len() && t < 300.0 { t += dt; let q = w.p[j]; let v = vec3(q.x - g.pos.x, 0.0, q.z - g.pos.z); if v.length() < 1.2 { j += 1; continue; } g.yaw = Game::yaw_to(v); g.update(dt, &Input { mv: vec2(0.0, 1.0), run: true, ..Default::default() }); }
+                while j < w.p.len() && t < 300.0 { t += dt; let q = w.p[j]; let v = vec3(q.x - g.pos.x, 0.0, q.z - g.pos.z); if v.length() < 1.2 { j += 1; continue; } g.yaw = Outing::yaw_to(v); g.update(dt, &Input { mv: vec2(0.0, 1.0), run: true, ..Default::default() }); }
                 println!("  trail {k}: {} points, steepest {worst:.2}, {}", w.p.len(), if j == w.p.len() { format!("walked in {t:.0} s") } else { format!("STUCK at {:?}", g.pos) });
             }
             for r in crate::land::roads() { let w = r.windows(2).map(|s| (s[1].y - s[0].y).abs() / 2.5).fold(0.0, f32::max); print!("steepest road {w:.2}  "); }
@@ -251,7 +251,7 @@ fn tour() {
 pub fn pilots() {
     let dt = 1.0 / 30.0;
     for kind in 0..crate::place::NP { for car in 0..2u8 {
-        let mut g = Game::new(crate::place::Place::build(kind), 5, 9.0, 2);
+        let mut g = Outing::new(crate::place::Place::build(kind), 5, 9.0, 2);
         let i = g.cars.iter().position(|c| c.kind == car).unwrap();
         g.drive = Some(i); g.pos = g.cars[i].pos;
         let mut r = Rng(99 + car as u32);
@@ -286,11 +286,11 @@ pub fn pilots() {
 }
 /// photos from the seat: refused while driving, possible when the vehicle stands, and it drives on afterwards
 fn from_seat() {
-    use crate::game::View;
+    use crate::outing::View;
     let dt = 1.0 / 30.0;
     let (mut tries, mut hits, mut moving, mut on, mut stars) = (0, 0, 0, 0, [0; 4]);
     for kind in 0..crate::place::NP { for car in 0..2u8 {
-        let mut g = Game::new(crate::place::Place::build(kind), 5, 9.0, if kind == 6 { 5 } else { 1 });
+        let mut g = Outing::new(crate::place::Place::build(kind), 5, 9.0, if kind == 6 { 5 } else { 1 });
         let Some(i) = g.cars.iter().position(|c| c.kind == car) else { continue };
         g.pos = g.cars[i].pos + vec3(0.6, 0.0, 0.6);
         g.update(dt, &Input { enter: true, ..Default::default() });
@@ -306,9 +306,9 @@ fn from_seat() {
         let old = g.pos;
         for _ in 0..40 { g.update(dt, &Input { view: View::Camera, zoom: 3.0, ..Default::default() }); }
         let open = g.place.perches[q].open;
-        { let p = g.place.perches[q].pos; let b = &mut g.birds[0]; b.pos = p; b.perch = q; b.state = crate::game::State::Sit; b.yaw = Game::yaw_to(vec3(-open.z, 0.0, open.x)); }
+        { let p = g.place.perches[q].pos; let b = &mut g.birds[0]; b.pos = p; b.perch = q; b.state = crate::outing::State::Sit; b.yaw = Outing::yaw_to(vec3(-open.z, 0.0, open.x)); }
         let v = (g.aim_point(0) - g.eye()).normalize();
-        g.yaw = Game::yaw_to(v); g.pitch = v.y.asin();
+        g.yaw = Outing::yaw_to(v); g.pitch = v.y.asin();
         let ev = g.update(0.001, &Input { view: View::Camera, shoot: true, ..Default::default() });
         for x in ev { if let Ev::Shot(s) = x { if s.bird.is_some() { hits += 1; } stars[s.stars as usize] += 1; } }
         if g.pos.distance(old) > 0.05 { println!("seat: place {kind} car {car} rolled {:.2} m", g.pos.distance(old)); }
@@ -320,7 +320,7 @@ fn from_seat() {
 pub fn checks() {
     {
         // the jump: height, time, and back on the ground
-        let mut g = Game::new(crate::place::Place::build(1), 3, 9.0, 2);
+        let mut g = Outing::new(crate::place::Place::build(1), 3, 9.0, 2);
         let (y0, mut top, mut air) = (g.pos.y, 0.0f32, 0.0);
         g.update(0.016, &Input { jump: true, ..Default::default() });
         while g.hop > 0.0 && air < 5.0 { top = top.max(g.pos.y - y0); air += 0.016; g.update(0.016, &Input::default()); }
@@ -332,7 +332,7 @@ pub fn checks() {
     tour();
     for kind in 1..crate::place::NP {
         for car in 0..2u8 {
-            let mut g = Game::new(crate::place::Place::build(kind), 77, 9.0, 2);
+            let mut g = Outing::new(crate::place::Place::build(kind), 77, 9.0, 2);
             let Some(i) = g.cars.iter().position(|c| c.kind == car) else { continue };
             g.pos = g.cars[i].pos + vec3(0.6, 0.0, 0.6);
             let ev = g.update(dt, &Input { enter: true, ..Default::default() });
@@ -348,7 +348,7 @@ pub fn checks() {
                     let s = (goal - g.pos.z).signum();
                     let z = g.pos.z + s * (6.0 + g.speed * 0.6);
                     let v = vec3(line(z) - g.pos.x, 0.0, z - g.pos.z);
-                    let dy = wrap(Game::yaw_to(v) - g.cars[i].yaw);
+                    let dy = wrap(Outing::yaw_to(v) - g.cars[i].yaw);
                     let gas = if dy.abs() > 1.2 { 0.25 } else if g.speed > 13.0 && dy.abs() > 0.25 { -0.4 } else { 1.0 };
                     let ev = g.update(dt, &Input { mv: vec2(-dy * 2.2, gas), ..Default::default() });
                     if g.place.leaves(g.third().0, 0.0) { green += 1; }
@@ -377,8 +377,8 @@ pub fn checks() {
         }
     }
     // from the start to the school
-    let mut g = Game::new(crate::place::Place::build(0), 5, 9.0, 2);
-    println!("start to school: {:.0} m, nearest scooter {:.0} m", g.pos.distance(Game::door()), g.cars[0].pos.distance(g.pos));
+    let mut g = Outing::new(crate::place::Place::build(0), 5, 9.0, 2);
+    println!("start to school: {:.0} m, nearest scooter {:.0} m", g.pos.distance(Outing::door()), g.cars[0].pos.distance(g.pos));
     // birds in flight with three shutter speeds
     for (name, kind, sp_id) in [("eagle", 0, "eagle"), ("bee-eater", 0, "btbe"), ("drongo", 0, "drongo")] {
         let sp = SPECIES.iter().position(|s| s.id == sp_id).unwrap();
@@ -400,11 +400,11 @@ pub fn checks() {
                 g.dial = Dial { manual: true, sh, ap: 3, iso: 0 };
                 g.dial.iso = (0..9).min_by(|a, b| { let f = |i: usize| (ev_ - ((g.stop().powi(2) * SHUTTER[sh]).log2() - (ISO[i] / 100.0).log2())).abs(); f(*a).total_cmp(&f(*b)) }).unwrap();
                 let v = (g.aim_point(b) - g.eye()).normalize();
-                g.yaw = Game::yaw_to(v); g.pitch = v.y.asin();
+                g.yaw = Outing::yaw_to(v); g.pitch = v.y.asin();
                 for s in 0..40 {
                     if matches!(g.birds[b].state, State::Sit) { break; }
                     let v = (g.aim_point(b) - g.eye()).normalize();
-                    let turn = vec2(wrap(Game::yaw_to(v) - g.yaw), v.y.asin() - g.pitch) * 0.6;
+                    let turn = vec2(wrap(Outing::yaw_to(v) - g.yaw), v.y.asin() - g.pitch) * 0.6;
                     let ev = g.update(dt, &Input { view: View::Camera, turn, shoot: s == 30, run: true, ..Default::default() });
                     for e in ev { if let Ev::Shot(x) = e { if x.fly && x.sp == sp { n += 1; sizes += x.size; if x.ok[1] && x.ok[3] { good += 1; } } } }
                     if b >= g.birds.len() || g.birds[b].sp != sp { break; }

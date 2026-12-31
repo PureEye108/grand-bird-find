@@ -1,4 +1,4 @@
-# Tests the game and builds it for Windows, Mac, Linux, Android and iPhone. For a version tag, the Mac, Linux and iPhone files are added to the release.
+# Tests the program and builds it for Windows, Mac, Linux, Android and iPhone. For a version tag, the Mac, Linux and iPhone files are added to the release.
 # The Windows and Android files of a release are made and signed on the author's side.
 name: build
 on:
@@ -17,15 +17,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo build --release
-      - run: ./target/release/grand_bird_find rounds 4 | tail -1 | tee r.txt && grep -q "nobird 0 falls 0 wrong 0" r.txt && echo "PASS computer player"
-      - run: ./target/release/grand_bird_find checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 9 && echo "PASS roads"
+      - run: ./target/release/grand_bird_learning rounds 4 | tail -1 | tee r.txt && grep -q "nobird 0 falls 0 wrong 0" r.txt && echo "PASS computer player"
+      - run: ./target/release/grand_bird_learning checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 9 && echo "PASS roads"
   windows:
     if: ${{ !contains(github.event.head_commit.message, '[android]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 && rustup target add x86_64-pc-windows-gnu
-      - run: bash win.sh && mkdir -p out && cp "target/Grand Bird Find.exe" out/
+      - run: bash win.sh && mkdir -p out && cp "target/Grand Bird Learning.exe" out/
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "out/*.exe" }
   windows-start:
@@ -37,7 +37,7 @@ jobs:
       - name: the program can be loaded by Windows
         shell: pwsh
         run: |
-          $p = Start-Process -PassThru "Grand Bird Find.exe"; Start-Sleep 10
+          $p = Start-Process -PassThru "Grand Bird Learning.exe"; Start-Sleep 10
           if ($p.HasExited) { Write-Host "ended by itself, code $($p.ExitCode) (this computer has no graphics card)" } else { Write-Host "PASS running"; Stop-Process $p }
           if ($p.HasExited -and $p.ExitCode -in -1073741515, -1073741511) { throw "a library is missing" }
   linux:
@@ -54,14 +54,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev xvfb libgl1-mesa-dri libgl1 libxi6 libxkbcommon0 libxkbcommon-x11-0
       - name: the flute music for a release (not part of the open source files)
         if: startsWith(github.ref, 'refs/tags/')
-        run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-find build" -o assets/flute/$n.ogg https://pureeye.art/games/birdfind-flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
+        run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" -o assets/flute/$n.ogg https://pureeye.art/learn/flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
       - run: cargo build --release
       - run: |
-          mkdir -p out/Grand-Bird-Find && cp target/release/grand_bird_find README.md LICENSE CREDITS.txt out/Grand-Bird-Find/
-          cd out && tar czf "Grand-Bird-Find-Linux-${{ matrix.name }}.tar.gz" Grand-Bird-Find && ls -la
+          mkdir -p out/Grand-Bird-Learning && cp target/release/grand_bird_learning README.md LICENSE CREDITS.txt out/Grand-Bird-Learning/
+          cd out && tar czf "Grand-Bird-Learning-Linux-${{ matrix.name }}.tar.gz" Grand-Bird-Learning && ls -la
       - name: start it and take a picture
         run: |
-          mkdir -p shots; LIBGL_ALWAYS_SOFTWARE=1 GBF_DIR=/tmp/g WIN=1280x720 OUT=shots SHOTS="linux-${{ matrix.name }},hour=7,z=-40" timeout 300 xvfb-run -a -s "-screen 0 1400x800x24" out/Grand-Bird-Find/grand_bird_find || true
+          mkdir -p shots; LIBGL_ALWAYS_SOFTWARE=1 GBF_DIR=/tmp/g WIN=1280x720 OUT=shots SHOTS="linux-${{ matrix.name }},hour=7,z=-40" timeout 300 xvfb-run -a -s "-screen 0 1400x800x24" out/Grand-Bird-Learning/grand_bird_learning || true
           test -s shots/linux-${{ matrix.name }}.png && echo "PASS picture"
       - uses: actions/upload-artifact@v4
         with: { name: "shots-linux-${{ matrix.name }}", path: "shots/*.png" }
@@ -75,20 +75,20 @@ jobs:
       - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - name: the flute music for a release (not part of the open source files)
         if: startsWith(github.ref, 'refs/tags/')
-        run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-find build" -o assets/flute/$n.ogg https://pureeye.art/games/birdfind-flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
+        run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" -o assets/flute/$n.ogg https://pureeye.art/learn/flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
       - run: cargo build --release --target x86_64-apple-darwin && cargo build --release --target aarch64-apple-darwin
       - run: bash mac/bundle.sh
       - name: start it and take a picture
         continue-on-error: true
         run: |
-          mkdir -p shots; GBF_DIR=/tmp/g WIN=1280x720 OUT=$PWD/shots SHOTS="mac,hour=7,z=-40" "out/Grand Bird Find.app/Contents/MacOS/grand_bird_find" & P=$!; for i in $(seq 200); do sleep 1; kill -0 $P 2>/dev/null || break; done; kill $P 2>/dev/null || echo "ended by itself"
+          mkdir -p shots; GBF_DIR=/tmp/g WIN=1280x720 OUT=$PWD/shots SHOTS="mac,hour=7,z=-40" "out/Grand Bird Learning.app/Contents/MacOS/grand_bird_learning" & P=$!; for i in $(seq 200); do sleep 1; kill -0 $P 2>/dev/null || break; done; kill $P 2>/dev/null || echo "ended by itself"
           test -s shots/mac.png && echo "PASS picture"
       - uses: actions/upload-artifact@v4
         with: { name: shots-mac, path: "shots/*.png", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: "out/*.zip" }
       - if: startsWith(github.ref, 'refs/tags/')
-        run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Find-Mac.zip --clobber
+        run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Learning-Mac.zip --clobber
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -124,10 +124,10 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown && EXT=mp3 ./web/app.sh ios/www && (command -v xcodegen || brew install xcodegen) && cd ios && xcodegen generate
       - name: the app, not signed
         run: |
-          cd ios && xcodebuild -project GrandBirdFind.xcodeproj -scheme GrandBirdFind -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/a.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -20
-          mkdir -p ../out/Payload && cp -R /tmp/a.xcarchive/Products/Applications/GrandBirdFind.app ../out/Payload/ && cd ../out && zip -qry Grand-Bird-Find-iPhone-unsigned.ipa Payload && ls -la . Payload/GrandBirdFind.app Payload/GrandBirdFind.app/www && test -s Payload/GrandBirdFind.app/www/grand-bird-find.bin && echo "PASS ipa"
+          cd ios && xcodebuild -project GrandBirdLearning.xcodeproj -scheme GrandBirdLearning -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/a.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -20
+          mkdir -p ../out/Payload && cp -R /tmp/a.xcarchive/Products/Applications/GrandBirdLearning.app ../out/Payload/ && cd ../out && zip -qry Grand-Bird-Learning-iPhone-unsigned.ipa Payload && ls -la . Payload/GrandBirdLearning.app Payload/GrandBirdLearning.app/www && test -s Payload/GrandBirdLearning.app/www/grand-bird-learning.bin && echo "PASS ipa"
       - if: startsWith(github.ref, 'refs/tags/')
-        run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Find-iPhone-unsigned.ipa --clobber
+        run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Learning-iPhone-unsigned.ipa --clobber
       - name: play it in the simulator
         continue-on-error: true
         run: |
@@ -135,7 +135,7 @@ jobs:
           for want in "iPhone 1[678]" "iPad Pro"; do
             D=$(xcrun simctl list devices available | grep -E "$want" | head -1 | grep -oE '[0-9A-F-]{36}'); [ -z "$D" ] && continue
             xcrun simctl boot $D || true; xcrun simctl bootstatus $D -b > /dev/null
-            xcodebuild test -project GrandBirdFind.xcodeproj -scheme GrandBirdFind -destination "id=$D" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO | grep -E "Test|error|failed|passed" | tail -12
+            xcodebuild test -project GrandBirdLearning.xcodeproj -scheme GrandBirdLearning -destination "id=$D" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO | grep -E "Test|error|failed|passed" | tail -12
             xcrun simctl shutdown $D || true
           done
           for f in /tmp/play/*.png; do sips -Z 1100 -s format jpeg "$f" --out ../shots/$(basename "$f" .png).jpg > /dev/null; done; ls ../shots && echo "PASS simulator"

@@ -2,7 +2,7 @@
 use crate::audio::Audio;
 use crate::bot::Bot;
 use crate::data::*;
-use crate::game::*;
+use crate::outing::*;
 use crate::lang::{t, LANGS};
 use crate::people;
 use crate::place::Place;
@@ -26,9 +26,9 @@ struct Result_ { shot: Shot, names: Vec<usize>, picked: Option<usize>, coins: i3
     old: u8, pic: Texture2D }
 
 struct App {
-    ui: Ui, v: View3, g: Game, s: Save, au: Audio, scr: Scr, from: Scr, t: f32, st: f32,
+    ui: Ui, v: View3, g: Outing, s: Save, au: Audio, scr: Scr, from: Scr, t: f32, st: f32,
     res: Option<Result_>, photos: Vec<Option<Texture2D>>, small: Vec<Option<Texture2D>>, budget: i32, mine: Vec<Option<Texture2D>>, thumbs: Vec<Texture2D>,
-    toast: (String, f32), call: Option<(usize, Vec3, f32)>, tab: usize, grabbed: bool, last_m: Vec2, view: crate::game::View, flash: f32, bot: Option<Bot>, bot_t: f32,
+    toast: (String, f32), call: Option<(usize, Vec3, f32)>, tab: usize, grabbed: bool, last_m: Vec2, view: crate::outing::View, flash: f32, bot: Option<Bot>, bot_t: f32,
     slow: (f32, u32), keys_t: f32, load: Option<usize>, played: bool, move_t: f32, speed_log: Vec<f32>, clean: bool, good: i32, patience: i32,
     map: crate::map::Map, habs: Vec<Texture2D>, /// habitat now, time in the next one, banner
     zone: (Hab, f32, f32), /// lesson, page, answer
@@ -103,11 +103,11 @@ impl App {
         let mut p = Place::build(s.place);
         v.load(&mut p);
         au.place(s.place).await;
-        let g = Game::new(p, (miniquad::date::now() as u64 & 0xffffff) as u32, s.hour, s.month);
+        let g = Outing::new(p, (miniquad::date::now() as u64 & 0xffffff) as u32, s.hour, s.month);
         let n = SPECIES.len();
         let mut a = App { ui, v, g, s, au, test: false, real: None, goal: String::new(), get_off: false, typed: (0, 0.0), scr: if first { Scr::Lang } else { Scr::Title }, from: Scr::Title, t: 0.0, st: 0.0, res: None, photos: (0..n).map(|_| None).collect(), small: (0..n).map(|_| None).collect(), budget: 2, mine: (0..n).map(|_| None).collect(),
             thumbs: [&include_bytes!("../assets/place0.jpg")[..], &include_bytes!("../assets/place1.jpg")[..], &include_bytes!("../assets/place2.jpg")[..], &include_bytes!("../assets/place3.jpg")[..], &include_bytes!("../assets/place4.jpg")[..], &include_bytes!("../assets/place5.jpg")[..], &include_bytes!("../assets/place6.jpg")[..], &include_bytes!("../assets/place7.jpg")[..], &include_bytes!("../assets/place8.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
-            toast: (String::new(), 0.0), call: None, tab: 0, grabbed: false, last_m: Vec2::ZERO, view: crate::game::View::Walk, flash: 0.0, bot: None, bot_t: 0.0, slow: (0.0, 0), keys_t: 14.0, load: None, played: false, move_t: 0.0, speed_log: vec![], clean: false, good: 0, patience: 3,
+            toast: (String::new(), 0.0), call: None, tab: 0, grabbed: false, last_m: Vec2::ZERO, view: crate::outing::View::Walk, flash: 0.0, bot: None, bot_t: 0.0, slow: (0.0, 0), keys_t: 14.0, load: None, played: false, move_t: 0.0, speed_log: vec![], clean: false, good: 0, patience: 3,
             map, habs: [&include_bytes!("../assets/hab0.jpg")[..], &include_bytes!("../assets/hab1.jpg")[..], &include_bytes!("../assets/hab2.jpg")[..], &include_bytes!("../assets/hab3.jpg")[..], &include_bytes!("../assets/hab4.jpg")[..], &include_bytes!("../assets/hab5.jpg")[..], &include_bytes!("../assets/hab6.jpg")[..], &include_bytes!("../assets/hab7.jpg")[..], &include_bytes!("../assets/hab1.jpg")[..], &include_bytes!("../assets/hab9.jpg")[..], &include_bytes!("../assets/hab10.jpg")[..], &include_bytes!("../assets/hab11.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
             zone: (Hab::Sky, 0.0, 0.0), less: (9, 0, None, 0), done: None, back: Scr::Book, stance: 0, hint_t: 0.0, walked: 0.0, lain: false, saw_map: false, pick: 0, auto_z: None, gps: (vec![], 0.0), f_walk: None, f_turn: None, f_hold: None, f_new: vec![], was_locked: false, asked: false };
         a.g.dial = a.s.dial;
@@ -132,7 +132,7 @@ impl App {
         if matches!(self.scr, Scr::Title | Scr::Pause) { self.from = self.scr; }
         if self.scr != s { self.st = 0.0; }
         self.scr = s;
-        if s == Scr::Play { self.played = true; self.view = crate::game::View::Walk; }
+        if s == Scr::Play { self.played = true; self.view = crate::outing::View::Walk; }
     }
     fn say(&mut self, s: &str) { self.toast = (s.to_string(), 4.5); }
     /// small photo for the lists; at most two new ones per picture, so nothing stops
@@ -154,7 +154,7 @@ impl App {
 
     // ------------------------------------------------ playing
     fn keys(&mut self, dt: f32) -> Input {
-        use crate::game::View as V;
+        use crate::outing::View as V;
         if crate::plat::touch() { return self.fingers(dt); }
         if self.test { self.test_keys(); }
         let mut i = Input::default();
@@ -216,11 +216,11 @@ impl App {
     fn in_car(&mut self) {
         if self.g.drive.is_none() { return; }
         self.stance = 0;
-        if self.view != crate::game::View::Walk && !self.g.parked() { self.view = crate::game::View::Walk; if self.toast.1 < 1.0 { self.toast = (self.tr("stopfirst").to_string(), 2.5); } }
+        if self.view != crate::outing::View::Walk && !self.g.parked() { self.view = crate::outing::View::Walk; if self.toast.1 < 1.0 { self.toast = (self.tr("stopfirst").to_string(), 2.5); } }
     }
     /// walking and photographing with two thumbs
     fn fingers(&mut self, dt: f32) -> Input {
-        use crate::game::View as V;
+        use crate::outing::View as V;
         let mut i = Input::default();
         self.last_m = Vec2::from(mouse_position());
         let s = self.ui.s();
@@ -351,7 +351,7 @@ impl App {
         let me = self.g.eye();
         let v = p - me;
         let d = v.length();
-        let f = Game::dir(self.g.yaw, 0.0);
+        let f = Outing::dir(self.g.yaw, 0.0);
         let r = vec3(-f.z, 0.0, f.x);
         let u = vec3(v.x, 0.0, v.z).normalize_or_zero();
         let pan = u.dot(r);
@@ -376,7 +376,7 @@ impl App {
         let q = v[0];
         // the name of the place, when it has one
         self.goal = if self.g.place.kind == 0 { crate::land::real().names.iter().min_by(|a, b| a.1.distance(vec2(x, z)).total_cmp(&b.1.distance(vec2(x, z)))).filter(|n| n.1.distance(vec2(x, z)) < 45.0 && n.1.distance(vec2(q.x, q.z)) < 60.0).map(|n| n.0[self.s.lang].split(" (").next().unwrap().to_string()).unwrap_or_default() } else { String::new() };
-        self.g.pilot = Some(crate::game::Pilot::new(v));
+        self.g.pilot = Some(crate::outing::Pilot::new(v));
         self.get_off = false;
         self.au.play("bell", 0.4);
         self.gps.1 = -1.0;
@@ -396,13 +396,13 @@ impl App {
             match e {
                 Ev::Call { sp, pos } => { let (l, r) = self.ears(pos); self.au.call(SPECIES[sp].id, l, r); self.call = Some((sp, pos, 3.6)); }
                 Ev::Ride => { self.au.play("bell", 0.4); self.stance = 0; self.keys_t = if self.s.hint >= HINTS { 7.0 } else { 0.0 }; }
-                Ev::Leave => { self.au.play("click", 0.5); self.view = crate::game::View::Walk; }
+                Ev::Leave => { self.au.play("click", 0.5); self.view = crate::outing::View::Walk; }
                 Ev::Crash => self.au.play("step", 0.9),
                 Ev::Trash => { self.au.play("coin", 0.5); self.s.mcnt += 1; self.count_done(); }
                 Ev::Snare => { self.au.play("star", 0.5); self.s.mcnt += 1; let s = self.tr("snare_ok"); self.say(s); self.count_done(); }
                 Ev::School => self.enter_school(),
                 Ev::Road => { self.from = Scr::Play; self.go(Scr::Places); self.from = Scr::Play; }
-                Ev::Spotted(_) => { self.au.play("star", 0.4); if matches!(self.mission().map(|m| &m.what), Some(Goal::Spot(_))) { self.s.mcnt += 1; if self.mission_count() >= need(self.s.mis) { self.view = crate::game::View::Walk; self.count_done(); } } }
+                Ev::Spotted(_) => { self.au.play("star", 0.4); if matches!(self.mission().map(|m| &m.what), Some(Goal::Spot(_))) { self.s.mcnt += 1; if self.mission_count() >= need(self.s.mis) { self.view = crate::outing::View::Walk; self.count_done(); } } }
                 Ev::Step => self.au.play("step", 0.16),
                 Ev::Flew(sp) => { self.au.play("wings", 0.4); if self.g.birds.iter().any(|b| b.sp == sp && b.pos.distance(self.g.pos) < 24.0) && self.toast.1 <= 0.0 { let s = self.tr("flew"); self.say(s); } }
                 Ev::Shot(s) => { self.au.play("shutter", 0.7); self.flash = 1.0; shot = Some(s); }
@@ -416,21 +416,21 @@ impl App {
         // small lessons, each only once
         let tip = |a: &mut App, n: u32, k: &str| if a.s.tips & (1 << n) == 0 { a.s.tips |= 1 << n; let s = a.tr(k); a.toast = (s.to_string(), 8.0); };
         if self.st > 1.5 && self.toast.1 <= 0.0 { tip(self, 0, "tip1"); }
-        if self.g.view == crate::game::View::Walk && self.g.birds.iter().any(|b| b.noticed > 1.2) && self.toast.1 <= 0.0 { tip(self, 1, "tip2"); }
-        if self.g.view == crate::game::View::Camera && self.toast.1 <= 0.0 { tip(self, 2, "tip3"); }
+        if self.g.view == crate::outing::View::Walk && self.g.birds.iter().any(|b| b.noticed > 1.2) && self.toast.1 <= 0.0 { tip(self, 1, "tip2"); }
+        if self.g.view == crate::outing::View::Camera && self.toast.1 <= 0.0 { tip(self, 2, "tip3"); }
         if self.g.is_night() && self.toast.1 <= 0.0 { tip(self, 3, "sleep"); }
         shot
     }
     fn count_done(&mut self) { if self.mission_count() >= need(self.s.mis) { self.finished(); self.go(Scr::Mission); } }
     fn cam(&self) -> Cam {
         let g = &self.g;
-        if g.view == crate::game::View::Walk { let (p, d) = g.third(); return Cam { pos: p, dir: d, fov: g.fov(), focus: 12.0, blur: 0.0 }; }
+        if g.view == crate::outing::View::Walk { let (p, d) = g.third(); return Cam { pos: p, dir: d, fov: g.fov(), focus: 12.0, blur: 0.0 }; }
         // sharp where the bird nearest to the middle is
         let (e, l) = (g.eye(), g.look());
         let tall = (g.fov() * 0.5).tan();
         let f = g.birds.iter().enumerate().map(|(i, _)| g.aim_point(i) - e).filter(|v| v.dot(l) > 0.5 && (*v - l * v.dot(l)).length() / v.dot(l) < tall * 1.2 && v.length() < 90.0)
             .min_by(|a, b| a.normalize().dot(l).total_cmp(&b.normalize().dot(l)).reverse()).map(|v| v.length()).unwrap_or(24.0);
-        Cam { pos: e, dir: l, fov: g.fov(), focus: f, blur: if g.view == crate::game::View::Camera { (g.mm / 300.0 * 15.0 * if g.dial.manual { (6.3 / g.stop()).powf(0.8) } else { 1.0 }).clamp(2.0, 28.0) } else { 1.6 * g.near } }
+        Cam { pos: e, dir: l, fov: g.fov(), focus: f, blur: if g.view == crate::outing::View::Camera { (g.mm / 300.0 * 15.0 * if g.dial.manual { (6.3 / g.stop()).powf(0.8) } else { 1.0 }).clamp(2.0, 28.0) } else { 1.6 * g.near } }
     }
     fn result(&mut self, shot: Shot, pic: Texture2D) {
         let sp = shot.sp;
@@ -513,7 +513,7 @@ impl App {
         tex
     }
 
-    // ------------------------------------------------ on top of the game
+    // ------------------------------------------------ on top of the program
     fn hud(&mut self, cam: &Cam) {
         self.ui.hot.borrow_mut().clear();
         let touch = crate::plat::touch();
@@ -529,7 +529,7 @@ impl App {
         let aspect = screen_width() / screen_height();
         let vp = Mat4::perspective_rh_gl(cam.fov, aspect, 0.1, 500.0) * Mat4::look_at_rh(cam.pos, cam.pos + cam.dir, Vec3::Y);
         let on = |p: Vec3| -> Option<(f32, f32)> { let q = vp * p.extend(1.0); if q.w < 0.1 { return None; } Some(((q.x / q.w * 0.5 + 0.5) * w, (0.5 - q.y / q.w * 0.5) * 1080.0)) };
-        use crate::game::View as V;
+        use crate::outing::View as V;
         if g.view == V::Bino {
             // two wide round glasses that melt into one very wide view
             let dark = Color::new(0.07, 0.10, 0.10, 0.98);
@@ -632,7 +632,7 @@ impl App {
         if let Some((sp, pos, left)) = self.call {
             if help && g.view != V::Bino {
                 let v = pos - g.eye();
-                let rel = wrap(Game::yaw_to(v) - g.yaw);
+                let rel = wrap(Outing::yaw_to(v) - g.yaw);
                 let al = (left * 2.0).min(1.0) * ((3.6 - left) * 5.0).min(1.0);
                 let (x, y) = (w * 0.5 - rel.sin() * w * 0.40, 540.0 - rel.cos() * 385.0);
                 let d = v.length();
@@ -697,13 +697,17 @@ impl App {
         let (x0, y0) = (112.0, 86.0);
         ui.card(x0, y0, 124.0, 124.0, 40.0, Color::new(0.72, 0.88, 0.55, 1.0));
         ui.i_bird(x0 + 58.0, y0 + 64.0, 92.0);
-        ui.text("Grand Bird Find", x0 + 150.0, y0 + 76.0, 84.0, INK, true);
+        let ts = 68.0 * ((w - 640.0 - x0 - 150.0) / ui.width("Grand Bird Learning", 68.0, true)).clamp(0.5, 1.0);
+        ui.text("Grand Bird Learning", x0 + 150.0, y0 + 60.0, ts, INK, true);
+        ui.text("Papercraft", x0 + 151.0, y0 + 121.0, 42.0, Color::new(0.03, 0.42, 0.60, 1.0), true);
+        let x1 = x0 + 151.0 + ui.width("Papercraft", 42.0, true) + 22.0;
         let sub = format!("{} · {}", t(l, &format!("p{}", self.g.place.kind)), t(l, &format!("c{}", self.g.place.kind)));
-        ui.rr(x0 + 146.0, y0 + 90.0, ui.width(&sub, 30.0, true) + 72.0, 46.0, 23.0, a(CREAM, 0.80));
-        ui.i_pin(x0 + 170.0, y0 + 112.0, 28.0);
-        ui.text(&sub, x0 + 192.0, y0 + 122.0, 30.0, SOFT, true);
+        ui.rr(x1, y0 + 84.0, ui.width(&sub, 28.0, true) + 68.0, 46.0, 23.0, a(CREAM, 0.80));
+        ui.i_pin(x1 + 24.0, y0 + 106.0, 28.0);
+        ui.text(&sub, x1 + 44.0, y0 + 116.0, 28.0, SOFT, true);
+        ui.text(t(l, "what"), x0 + 6.0, y0 + 168.0, 27.0, INK, true);
         let (bx, bw, bh, gap) = (112.0, 520.0, 98.0, 22.0);
-        let mut y = 268.0;
+        let mut y = 284.0;
         let mut to = None;
         if ui.button(bx, y, bw, bh * 1.14, t(l, if pause || self.s.found() > 0 { "continue" } else { "play" }), SUN, 0, "") || (is_key_pressed(KeyCode::Enter) && self.st > 0.2) || (pause && is_key_pressed(KeyCode::Escape) && self.st > 0.2) { to = Some(Scr::Play); }
         y += bh * 1.14 + gap;
@@ -1286,7 +1290,7 @@ impl App {
             let (p, _) = self.g.place.start;
             let p = vec3(p.x, self.g.floor(p.x, p.z), p.z);
             let yaw = self.g.body_yaw;
-            let f = Game::dir(yaw, 0.0);
+            let f = Outing::dir(yaw, 0.0);
             let r = vec3(-f.z, 0.0, f.x);
             let pos = p + f * 3.6 + Vec3::Y * 1.15;
             let aim = p + Vec3::Y * 0.78 + r * 0.95;
@@ -1295,10 +1299,10 @@ impl App {
             self.v.draw(kind, 7.2, self.t, &Cam { pos, dir: (aim - pos).normalize(), fov: 34f32.to_radians(), focus: 3.6, blur: 9.0 }, it, true, None);
         } else {
             let c = self.cam();
-            self.v.expo = if self.g.view == crate::game::View::Camera { 2f32.powf(self.g.over() * 0.55).clamp(0.16, 3.0) } else { 1.0 };
+            self.v.expo = if self.g.view == crate::outing::View::Camera { 2f32.powf(self.g.over() * 0.55).clamp(0.16, 3.0) } else { 1.0 };
             let mut it = vec![];
             self.v.birds(&self.g, &c, &mut it);
-            if self.g.view == crate::game::View::Walk && self.g.drive.is_none() { let g = &self.g; self.v.hero(&mut it, g.pos, g.body_yaw, g.walk, g.speed, g.crouch, g.flat, g.bike, self.t); }
+            if self.g.view == crate::outing::View::Walk && self.g.drive.is_none() { let g = &self.g; self.v.hero(&mut it, g.pos, g.body_yaw, g.walk, g.speed, g.crouch, g.flat, g.bike, self.t); }
             self.v.stuff(&mut it, &self.g);
             self.v.draw(kind, self.g.hour, self.t, &c, it, true, None);
             if let Some(s) = shot {
@@ -1338,7 +1342,7 @@ impl App {
         if self.scr != Scr::Play && self.toast.1 > 0.0 && matches!(self.scr, Scr::Shop | Scr::Places) { let w = self.ui.w(); let tw = self.ui.width(&self.toast.0, 34.0, true) + 80.0; self.ui.card(w * 0.5 - tw * 0.5, 960.0, tw, 76.0, 36.0, SUN); self.ui.mid(&self.toast.0, w * 0.5, 1010.0, 34.0, INK, true); }
         let play = matches!(self.scr, Scr::Play | Scr::Quiz | Scr::Card(..));
         let nat = if self.g.is_night() && !matches!(kind, 1 | 6 | 7) { "nature3".to_string() } else { format!("nature{}", crate::audio::bed(kind)) };
-        let quiet = self.g.view != crate::game::View::Walk || self.au.live.len() > 0;
+        let quiet = self.g.view != crate::outing::View::Walk || self.au.live.len() > 0;
         self.au.mood(kind, if self.scr == Scr::Title { None } else { Some(&nat) }, play && quiet, dt);
         self.au.tick(dt);
         // the shortest way to the goal, looked up again every second
@@ -1366,7 +1370,7 @@ impl App {
         // the land at Kushiro is drawn in winter
         if k_ == 7 && !matches!(month, 0 | 1 | 2 | 11) { month = 0; self.toast = (format!("{} {}", self.tr("season"), t(self.s.lang, "m1")), 6.0); }
         else if many(month) * 3 < best * 2 { month = (0..12).map(|d| (self.g.month + d) % 12).find(|m| many(*m) == best).unwrap(); self.toast = (format!("{} {}", self.tr("season"), t(self.s.lang, &format!("m{}", month + 1))), 6.0); }
-        self.g = Game::new(p, seed, hour, month);
+        self.g = Outing::new(p, seed, hour, month);
         self.g.dial = self.s.dial;
         self.gear();
         self.props();
@@ -1479,7 +1483,7 @@ async fn story_test(a: &mut App) {
             Goal::Snare(_) => { let p = a.g.snares[0]; use_(a, p); }
             Goal::School(2) if a.s.found() < 15 => { for i in 0..SPECIES.len() { if a.s.found() < 15 { a.s.seen[i].0 = a.s.seen[i].0.max(1); } } }
             Goal::School(_) => {
-                use_(a, Game::door());
+                use_(a, Outing::door());
                 if a.scr != Scr::School { println!("  NO SCHOOL"); break; }
                 a.bot = Some(Bot::new(1));
                 for _ in 0..200 { if a.scr != Scr::School { break; } a.st = 6.0; a.frame(0.05).await; next_frame().await; }
@@ -1537,7 +1541,7 @@ async fn test_pictures(a: &mut App, list: &str) {
         if let Some(v) = get("pitch") { a.g.pitch = v.parse::<f32>().unwrap().to_radians(); }
         a.g.bike = get("bike").is_some();
         a.g.crouch = if get("crouch").is_some() { 1.0 } else { 0.0 };
-        a.view = crate::game::View::Walk;
+        a.view = crate::outing::View::Walk;
         a.g.view = a.view;
         let sp_of = |s: &str| SPECIES.iter().position(|x| x.id == s).unwrap();
         // look at one bird through the camera
@@ -1552,7 +1556,7 @@ async fn test_pictures(a: &mut App, list: &str) {
                 a.g.fill();
                 let mut b = a.g.birds.remove(0);
                 a.g.birds.retain(|o| o.pos.distance(pos) > 2.0);
-                b.sp = sp; b.perch = q; b.pos = a.g.seat(sp, q); b.state = State::Sit; b.yaw = Game::yaw_to(open) + 0.8; b.head = -0.2; b.alarm = 0.0;
+                b.sp = sp; b.perch = q; b.pos = a.g.seat(sp, q); b.state = State::Sit; b.yaw = Outing::yaw_to(open) + 0.8; b.head = -0.2; b.alarm = 0.0;
                 a.g.birds.insert(0, b);
                 a.g.settle(0);
                 if sp_of("eagle") == sp { a.g.birds[0].state = State::Soar { a: 1.0 }; a.g.birds[0].yaw = 2.2; }
@@ -1560,10 +1564,10 @@ async fn test_pictures(a: &mut App, list: &str) {
                 let from = a.g.place.path.iter().copied().chain(crate::land::ways(a.g.place.kind).iter().filter(|_| a.g.place.kind > 2).flat_map(|w| w.p.iter().copied())).filter(|e| a.g.place.clear(*e + Vec3::Y * 1.0, pos + Vec3::Y * 0.1)).min_by(|x, y| (x.distance(pos) - want).abs().total_cmp(&(y.distance(pos) - want).abs())).unwrap_or(pos + open * 6.0);
                 a.g.pos = vec3(from.x, a.g.floor(from.x, from.z), from.z);
                 a.g.crouch = 1.0;
-                a.view = crate::game::View::Camera;
+                a.view = crate::outing::View::Camera;
                 a.g.view = a.view;
                 let d = (a.g.aim_point(0) - a.g.eye()).normalize();
-                a.g.yaw = Game::yaw_to(d);
+                a.g.yaw = Outing::yaw_to(d);
                 a.g.pitch = d.y.asin();
                 let dist = a.g.aim_point(0).distance(a.g.eye());
                 a.g.mm = (12.0 / (SPECIES[sp].cm / 100.0 / (2.0 * dist * 0.42))).clamp(70.0, 900.0);
@@ -1593,7 +1597,7 @@ async fn test_pictures(a: &mut App, list: &str) {
         a.keys_t = if get("keys").is_some() { 9.0 } else { 0.0 };
         a.t = 2.0;
         a.g.t = 4.0;
-        if let Some(v) = get("view") { if v == "cam" { a.view = crate::game::View::Camera; a.g.view = a.view; } if v == "bino" { a.view = crate::game::View::Bino; a.g.view = a.view; } }
+        if let Some(v) = get("view") { if v == "cam" { a.view = crate::outing::View::Camera; a.g.view = a.view; } if v == "bino" { a.view = crate::outing::View::Bino; a.g.view = a.view; } }
         // draw without moving time
         a.gps.1 = -1.0;
         a.stance = get("stance").map_or(0, |v| v.parse().unwrap());
@@ -1642,9 +1646,9 @@ async fn make_film(a: &mut App, dir: &str) {
             a.keys_t = 0.0;
             a.s.hint = HINTS;
             // a ride on the scooter to the school
-            if let Some(z) = q.get(7) { a.bot = None; let _ = z; a.auto_z = Some(Game::door() + vec3(14.0, 0.0, 0.0)); a.s.mis = 1; a.props(); let i = 2; a.g.cars[i].pos = a.g.pos; a.g.cars[i].yaw = 1.5708; a.g.drive = Some(i); a.g.yaw = 1.5708; a.g.pitch = -0.1; }
+            if let Some(z) = q.get(7) { a.bot = None; let _ = z; a.auto_z = Some(Outing::door() + vec3(14.0, 0.0, 0.0)); a.s.mis = 1; a.props(); let i = 2; a.g.cars[i].pos = a.g.pos; a.g.cars[i].yaw = 1.5708; a.g.drive = Some(i); a.g.yaw = 1.5708; a.g.pitch = -0.1; }
             // a sandpiper close by for the crawling scene
-            if q.len() == 7 { if let Some(b) = a.g.birds.iter().find(|b| SPECIES[b.sp].id == "sandp") { let o = a.g.place.perches[b.perch].open; let p = b.pos + o * 19.0; a.g.pos = vec3(p.x, a.g.floor(p.x, p.z), p.z); a.g.yaw = Game::yaw_to(-o); a.g.body_yaw = a.g.yaw; } a.s.mis = 6; }
+            if q.len() == 7 { if let Some(b) = a.g.birds.iter().find(|b| SPECIES[b.sp].id == "sandp") { let o = a.g.place.perches[b.perch].open; let p = b.pos + o * 19.0; a.g.pos = vec3(p.x, a.g.floor(p.x, p.z), p.z); a.g.yaw = Outing::yaw_to(-o); a.g.body_yaw = a.g.yaw; } a.s.mis = 6; }
             if let Some(m) = q.get(8) { a.s.mis = *m as usize; a.props(); }
         }
         marks.push((a.au.now, k_));
@@ -1652,7 +1656,7 @@ async fn make_film(a: &mut App, dir: &str) {
             // frame() reads the real clock only for the robot's reading time
             a.bot_t += (dt - get_frame_time().min(0.1)).max(-0.1);
             a.frame(dt).await;
-            if a.auto_z.is_some() && a.g.drive.is_none() && a.scr == Scr::Play { a.auto_z = None; a.g.pos = Game::door() + vec3(1.6, 0.0, 0.0); a.enter_school(); a.bot = Some(Bot::new(4)); }
+            if a.auto_z.is_some() && a.g.drive.is_none() && a.scr == Scr::Play { a.auto_z = None; a.g.pos = Outing::door() + vec3(1.6, 0.0, 0.0); a.enter_school(); a.bot = Some(Bot::new(4)); }
             let im = get_screen_data();
             let (w, h) = (im.width as usize, im.height as usize);
             for y in (0..h).rev() { o.write_all(&im.bytes[y * w * 4..(y + 1) * w * 4]).unwrap(); }

@@ -1,4 +1,4 @@
-//! Made by tools/gen.py from "game data.zip". Do not edit by hand.
+//! Made by tools/gen.py from the bird data. Do not edit by hand.
 pub struct Sp { pub id: &'static str, pub animal: bool, pub sci: &'static str, pub name: [&'static str; 2], pub cm: f32, pub size: [&'static str; 2], pub coin: i32, pub away: f32,
     pub per: &'static [&'static str], pub hours: &'static [[f32; 2]], pub hourt: [&'static str; 2], pub look: [&'static str; 2], pub find: [&'static str; 2], pub fact: [&'static str; 2], pub iucn: [&'static str; 2],
     pub credit: &'static str, pub call_by: &'static str, pub link: &'static str,
@@ -180,7 +180,7 @@ pub static SPECIES: [Sp; 60] = [
         per: &["bough", "canopy"], hours: &[[6.0, 10.5], [14.5, 17.5]], hourt: ["morning and late afternoon, when the group feeds", "buổi sáng và chiều muộn, khi cả đàn kiếm ăn"],
         look: ["Grey body, black thighs, maroon-red lower legs, white forearms and white tail. Golden face with long white whiskers.", "Thân xám, đùi đen, cẳng chân đỏ nâu, cẳng tay và đuôi trắng. Mặt vàng cam với râu trắng dài."],
         find: ["High in evergreen forest, from the coast to the top. Lives in groups of 6 to 24. Rarely comes to the ground, only to cross a road.", "Trên cây cao trong rừng thường xanh, từ bờ biển đến đỉnh núi. Sống theo đàn 6 đến 24 con. Hiếm khi xuống đất, chỉ để băng qua đường."],
-        fact: ["Eats mostly buds and young leaves, then fruit, flowers and seeds. About 1,335 lived on Son Tra in the 2017 count: the largest group in Vietnam. The game does not show real living places, to protect them.", "Ăn chủ yếu chồi và lá non, thêm quả, hoa và hạt. Khoảng 1.335 con sống ở Sơn Trà theo kiểm đếm 2017: đông nhất Việt Nam. Trò chơi không chỉ nơi ở thật của chúng, để bảo vệ chúng."], iucn: ["Critically Endangered", "Cực kỳ nguy cấp"],
+        fact: ["Eats mostly buds and young leaves, then fruit, flowers and seeds. About 1,335 lived on Son Tra in the 2017 count: the largest group in Vietnam. Real living places are not shown, to protect them.", "Ăn chủ yếu chồi và lá non, thêm quả, hoa và hạt. Khoảng 1.335 con sống ở Sơn Trà theo kiểm đếm 2017: đông nhất Việt Nam. Nơi ở thật của chúng không được chỉ ra ở đây, để bảo vệ chúng."], iucn: ["Critically Endangered", "Cực kỳ nguy cấp"],
         credit: "© egorbirder, iNaturalist (CC BY)", call_by: "", link: "https://www.inaturalist.org/taxa/43517",
         month: [[0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42], NO, NO, NO, NO, NO, NO],
         when: [["All year: it lives here. More people note it from January to April", "Quanh năm: chúng sống ở đây. Người ta ghi nhận nhiều hơn từ tháng 1 đến tháng 4"], ["", ""], ["All year", "Quanh năm"], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""]],

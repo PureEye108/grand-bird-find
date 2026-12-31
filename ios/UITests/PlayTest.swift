@@ -1,6 +1,6 @@
 import XCTest
 
-/// Starts the game in the simulator, plays with a finger. Pictures go to /tmp/play of the Mac.
+/// Starts the program in the simulator, plays with a finger. Pictures go to /tmp/play of the Mac.
 final class PlayTest: XCTestCase {
     let app = XCUIApplication()
     var n = 0

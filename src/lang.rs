@@ -1,7 +1,7 @@
-//! All words of the game. To add a language: add its name to LANGS and one more text to every line.
+//! All words of the program. To add a language: add its name to LANGS and one more text to every line.
 pub const LANGS: [&str; 2] = ["English", "Tiếng Việt"];
 const T: &[(&str, [&str; 2])] = &[
-    ("play", ["Play", "Chơi"]), ("book", ["Field book", "Sổ chim"]), ("shop", ["Camera shop", "Tiệm máy ảnh"]), ("places", ["Places", "Địa điểm"]), ("settings", ["Settings", "Cài đặt"]),
+    ("play", ["Start", "Bắt đầu"]), ("what", ["Interactive learning software about real birds", "Phần mềm học tập tương tác về các loài chim có thật"]), ("book", ["Field book", "Sổ chim"]), ("shop", ["Camera shop", "Tiệm máy ảnh"]), ("places", ["Places", "Địa điểm"]), ("settings", ["Settings", "Cài đặt"]),
     ("quit", ["Quit", "Thoát"]), ("back", ["Back", "Quay lại"]), ("next", ["Next", "Tiếp"]), ("go", ["Let's go!", "Lên đường!"]), ("continue", ["Continue", "Tiếp tục"]),
     ("lang_q", ["Choose your language", "Chọn ngôn ngữ"]), ("name_q", ["What is your name?", "Bạn tên gì?"]), ("look_q", ["Who are you?", "Bạn là ai?"]),
     ("person", ["Person", "Nhân vật"]), ("shirt", ["Shirt", "Áo"]), ("pants", ["Trousers", "Quần"]), ("hat", ["Hat", "Mũ"]), ("hatc", ["Hat colour", "Màu mũ"]),
@@ -43,7 +43,7 @@ const T: &[(&str, [&str; 2])] = &[
     ("i1t", ["Welcome", "Chào mừng"]),
     ("i1a", ["You live in Da Nang, between the sea, the city and the forest. Every morning the birds call, but most people walk past and do not look up.", "Bạn sống ở Đà Nẵng, giữa biển, thành phố và rừng. Sáng nào chim cũng gọi, nhưng phần lớn mọi người đi qua mà không ngước nhìn."]),
     ("i1b", ["You want to know them all. A friend lends you an old camera and says: \"Go slowly. Learn their names. Do them no harm.\"", "Bạn muốn biết hết các loài chim. Một người bạn cho mượn chiếc máy ảnh cũ và dặn: \"Hãy đi chậm. Học tên của chúng. Đừng làm hại chúng.\""]),
-    ("i2t", ["How it goes", "Cách chơi"]),
+    ("i2t", ["How it goes", "Cách làm"]),
     ("s1", ["Listen", "Lắng nghe"]), ("s1x", ["A call tells you which way to go.", "Tiếng chim chỉ cho bạn hướng đi."]),
     ("s2", ["Go quietly", "Đi thật khẽ"]), ("s2x", ["Crouch. Birds fly away if you run or come too close.", "Cúi thấp. Chim bay đi nếu bạn chạy hoặc đến quá gần."]),
     ("s3", ["Take the photo", "Chụp ảnh"]), ("s3x", ["Big, sharp and in the open gives three stars.", "Lớn, rõ và không bị che thì được ba sao."]),
@@ -55,7 +55,7 @@ const T: &[(&str, [&str; 2])] = &[
     ("mall", ["All missions are done. The birds thank you. Go out, look, and show somebody else.", "Mọi nhiệm vụ đã xong. Các loài chim cảm ơn bạn. Hãy ra ngoài, ngắm chim và chỉ cho người khác."]),
     ("pay_3", ["You have 3 stars already: 1 coin for the effort", "Bạn đã có 3 sao: 1 xu cho công sức"]), ("pay_up", ["Better than your last photo!", "Đẹp hơn ảnh trước!"]), ("pay_same", ["A better photo gives more coins", "Ảnh đẹp hơn sẽ được nhiều xu hơn"]),
     ("auto_s", ["AUTO", "TỰ ĐỘNG"]), ("man_s", ["MANUAL", "CHỈNH TAY"]),
-    ("real_map", ["This is the real map of Son Tra: its coast, hills, streams and main roads. 1 metre in the game is 10 metres outside.", "Đây là bản đồ thật của Sơn Trà: bờ biển, núi, suối và các đường chính. 1 mét trong trò chơi là 10 mét ngoài đời."]),
+    ("real_map", ["This is the real map of Son Tra: its coast, hills, streams and main roads. 1 metre here is 10 metres outside.", "Đây là bản đồ thật của Sơn Trà: bờ biển, núi, suối và các đường chính. 1 mét ở đây là 10 mét ngoài đời."]),
     ("ap_on", ["AUTOPILOT", "TỰ LÁI"]), ("ap_how", ["M  map, click on a place = autopilot", "M  bản đồ, bấm vào một nơi = tự lái"]), ("ap_how_t", ["Small map, touch a place = autopilot", "Bản đồ nhỏ, chạm một nơi = tự lái"]),
     ("ap_click", ["Click on a place: the autopilot drives you there", "Bấm vào một nơi: xe tự lái đến đó"]), ("ap_mis", ["Autopilot to the mission", "Tự lái đến nhiệm vụ"]),
     ("ap_off", ["Autopilot off. You drive.", "Tắt tự lái. Bạn lái xe."]), ("ap_there", ["You are there. E = get off", "Đã đến nơi. E = xuống xe"]),

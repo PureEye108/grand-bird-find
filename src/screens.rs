@@ -126,7 +126,7 @@ impl App {
         if let Some(p) = m.place { if p != self.g.place.kind { return near(&exits(self.g.place.kind)); } }
         match m.what {
             Goal::School(2) if self.s.found() < 15 => None,
-            Goal::School(_) => Some(Game::door()),
+            Goal::School(_) => Some(Outing::door()),
             Goal::Trash(_) => near(&self.g.trash),
             Goal::Snare(_) => near(&self.g.snares),
             Goal::In(l, _) => near(&self.g.place.perches.iter().filter(|p| l.contains(&p.hab)).map(|p| p.pos).collect::<Vec<_>>()),
@@ -318,7 +318,7 @@ impl App {
         };
         for p in &self.gps.0 { if let Some((x, y)) = put(*p, false) { ui.dot(x, y, 3.6, RED); } }
         for (i, c) in g.cars.iter().enumerate() { if g.drive != Some(i) { if let Some((x, y)) = put(c.pos, false) { ui.dot(x, y, 11.0, CREAM); self.i_wheels(x, y, 15.0, c.kind); } } }
-        if g.place.kind == 0 { if let Some((x, y)) = put(Game::door() - Vec3::X * 6.0, false) { ui.dot(x, y, 14.0, CREAM); ui.i_book(x, y, 19.0); } }
+        if g.place.kind == 0 { if let Some((x, y)) = put(Outing::door() - Vec3::X * 6.0, false) { ui.dot(x, y, 14.0, CREAM); ui.i_book(x, y, 19.0); } }
         if self.s.help {
             for b in &g.birds { if b.noticed > 0.6 || b.spotted > 0.0 { if let Some((x, y)) = put(b.pos, false) { ui.dot(x, y, 9.0, CREAM); ui.i_feather(x, y, 13.0, TURQ); } } }
             if let Some((_, p, left)) = self.call { if let Some((x, y)) = put(p, true) { let q = 1.0 - (left / 3.6); ui.arc(x, y, 8.0 + 16.0 * (q * 3.0).fract(), 4.0, 0.0, 6.2832, a(TURQ, 0.9)); } }
@@ -382,7 +382,7 @@ impl App {
             if let Some(t_) = self.target() { let (a_, b_) = at(vec2(t_.x, t_.z)); if inside((a_, b_)) { self.flag(a_, b_, 38.0); } }
             let g = &self.g;
             let (a_, b_) = at(vec2(g.pos.x, g.pos.z));
-            let f = Game::dir(g.yaw, 0.0);
+            let f = Outing::dir(g.yaw, 0.0);
             self.arrow(a_, b_, 17.0, f.x.atan2(-f.z));
         }
         if self.g.place.kind == 0 { let q = school_at(); let (a_, b_) = at(vec2(q.x, q.z)); if inside((a_, b_)) { ui.dot(a_, b_, 17.0, CREAM); ui.i_book(a_, b_, 24.0); } }
@@ -597,10 +597,10 @@ impl App {
         }
     }
 
-    // ------------------------------------------------ on top of the game
+    // ------------------------------------------------ on top of the program
     /// marks over birds that were found with the binoculars, and the settings of the camera
     pub fn hud_camera(&mut self, on: &dyn Fn(Vec3) -> Option<(f32, f32)>) {
-        use crate::game::View as V;
+        use crate::outing::View as V;
         let (w, l) = (self.ui.w(), self.s.lang);
         let ui = &self.ui;
         let g = &self.g;
@@ -688,7 +688,7 @@ impl App {
     }
     /// buttons for two thumbs
     pub fn hud_fingers(&self) {
-        use crate::game::View as V;
+        use crate::outing::View as V;
         let (w, l) = (self.ui.w(), self.s.lang);
         let (ui, g) = (&self.ui, &self.g);
         // the walking thumb
@@ -748,7 +748,7 @@ impl App {
     }
     pub fn hud_more(&mut self) {
         let (w, l) = (self.ui.w(), self.s.lang);
-        let walk = self.g.view == crate::game::View::Walk;
+        let walk = self.g.view == crate::outing::View::Walk;
         if walk {
             self.minimap();
             let ui = &self.ui;
@@ -803,7 +803,7 @@ impl App {
             }
             // key E
             if let Some(u) = self.g.usable() {
-                use crate::game::Use::*;
+                use crate::outing::Use::*;
                 let k_ = match u { Ride(i) => if self.g.cars[i].kind == 1 { "e_jeep" } else { "e_scooter" }, Leave => "e_leave", Trash(_) => "e_trash", Snare(_) => "e_snare", School => "e_school", Road => "e_road" };
                 if u != Leave || self.g.speed < 0.6 {
                     let tx = t(l, k_);
@@ -869,8 +869,8 @@ impl App {
         let ok = match self.s.hint {
             0 => self.walked > 7.0,
             1 => self.lain && self.g.flat < 0.3 && self.g.crouch < 0.4,
-            2 => self.g.view == crate::game::View::Bino && self.hint_t > 1.2,
-            3 => self.g.view == crate::game::View::Camera && self.hint_t > 1.5,
+            2 => self.g.view == crate::outing::View::Bino && self.hint_t > 1.2,
+            3 => self.g.view == crate::outing::View::Camera && self.hint_t > 1.5,
             4 => self.saw_map,
             5 => self.g.drive.is_some(),
             6 => self.g.drive.is_some() && self.g.speed > 5.0 && self.hint_t > 2.5,

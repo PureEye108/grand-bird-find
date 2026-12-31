@@ -6,7 +6,7 @@ from fetch import NEW
 from PIL import Image,ImageOps,ImageFilter
 G=json.load(open(W+'gbif.json')); M=json.load(open(W+'meta.json')); I=json.load(open(W+'iucn.json'))
 PL=['india','kenya','costa','may','japan','daintree']
-# birds that were in the game already and have good numbers of records there too, in a habitat that exists there
+# birds that were in the program already and have good numbers of records there too, in a habitat that exists there
 OLD={'india':['bulbul','magpie','wtk','shrike','ruby','sandp','btbe'],'kenya':['sandp'],'costa':[],'may':[],'japan':[],'daintree':['sandp','eagle']}
 ALSO={'india':['pelican']}
 MN='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()

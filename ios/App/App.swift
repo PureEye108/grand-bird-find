@@ -2,7 +2,7 @@ import UIKit
 import WebKit
 import AVFoundation
 
-/// Grand Bird Find for iPhone and iPad. The game lies inside the app; only links to bird pages use the internet.
+/// Grand Bird Learning for iPhone and iPad. The program lies inside the app; only links to bird pages use the internet.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -10,14 +10,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
         a.isIdleTimerDisabled = true
         let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = GameController()
+        w.rootViewController = PageController()
         w.makeKeyAndVisible()
         window = w
         return true
     }
 }
 
-/// gives the page its own files: gbf://game/...
+/// gives the page its own files: gbf://app/...
 final class Files: NSObject, WKURLSchemeHandler {
     static let types = ["html": "text/html; charset=utf-8", "bin": "application/octet-stream", "mp3": "audio/mpeg"]
     func webView(_ v: WKWebView, start t: WKURLSchemeTask) {
@@ -36,7 +36,7 @@ final class Files: NSObject, WKURLSchemeHandler {
     func webView(_ v: WKWebView, stop t: WKURLSchemeTask) {}
 }
 
-final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     var web: WKWebView!
     let green = UIColor(red: 207 / 255, green: 230 / 255, blue: 189 / 255, alpha: 1)
     override var prefersStatusBarHidden: Bool { true }
@@ -59,7 +59,7 @@ final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate
         web.navigationDelegate = self
         web.uiDelegate = self
         view.addSubview(web)
-        web.load(URLRequest(url: URL(string: "gbf://game/grand-bird-find.html")!))
+        web.load(URLRequest(url: URL(string: "gbf://app/grand-bird-learning.html")!))
     }
     func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
         if let u = a.request.url, u.scheme == "https" { UIApplication.shared.open(u) }
@@ -69,6 +69,6 @@ final class GameController: UIViewController, WKNavigationDelegate, WKUIDelegate
         let s = a.request.url?.scheme ?? ""
         decisionHandler(s == "gbf" || s == "blob" || s == "about" ? .allow : .cancel)
     }
-    // iOS may end the page when memory is short: start it again, the game has saved
-    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { v.load(URLRequest(url: URL(string: "gbf://game/grand-bird-find.html")!)) }
+    // iOS may end the page when memory is short: start it again, the program has saved
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { v.load(URLRequest(url: URL(string: "gbf://app/grand-bird-learning.html")!)) }
 }

@@ -112,7 +112,7 @@ pub static LESSONS: [Lesson; 4] = [
         Page { title: ["Nests are secret", "Tổ chim là bí mật"], pics: &["ornate", "btbe", "wtk"], lines: [
             ["Do not go near a nest and do not cut branches for a better picture. The parents may leave their young.", "Đừng lại gần tổ và đừng cắt cành để ảnh đẹp hơn. Chim bố mẹ có thể bỏ con."],
             ["Do not tell the place of a nest or a rare animal on the internet. Hunters read it, too.", "Đừng nói vị trí tổ hay loài hiếm trên mạng. Kẻ săn bắt cũng đọc được."],
-            ["The game does not show the real living places of the doucs for the same reason.", "Vì lý do đó, trò chơi không cho biết nơi sống thật của voọc."]] },
+            ["For the same reason, the real living places of the doucs are not shown here.", "Vì lý do đó, ở đây không cho biết nơi sống thật của voọc."]] },
         Page { title: ["No tricks", "Không dùng mẹo"], pics: &["ruby", "loris", "rhesus"], lines: [
             ["Do not play calls again and again to bring a bird closer. It thinks a rival is there and loses time and strength.", "Đừng mở tiếng chim liên tục để dụ chim. Nó tưởng có đối thủ, mất thời gian và sức lực."],
             ["Do not feed wild animals. Monkeys that get food from people become bold and sick.", "Đừng cho thú hoang ăn. Khỉ được người cho ăn sẽ dạn và dễ bệnh."],

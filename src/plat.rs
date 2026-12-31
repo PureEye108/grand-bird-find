@@ -66,7 +66,7 @@ mod os {
     pub fn ready() { unsafe { gbf_do(0) } }
     pub fn open(u: &str) { unsafe { gbf_open(u.as_ptr(), u.len()) } }
     pub fn full(on: bool) { unsafe { gbf_full(on as i32) } }
-    /// 1 fingers, 2 Vietnamese, 4 the mouse belongs to the game
+    /// 1 fingers, 2 Vietnamese, 4 the mouse belongs to the program
     fn info() -> i32 { unsafe { gbf_info() } }
     pub fn look() { super::set_touch(info() & 1 > 0) }
     pub fn vi() -> bool { info() & 2 > 0 }

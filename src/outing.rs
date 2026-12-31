@@ -49,7 +49,7 @@ pub struct Pilot { pub path: Vec<Vec3>, pub stop: bool, stuck: f32 }
 
 impl Pilot { pub fn new(path: Vec<Vec3>) -> Pilot { Pilot { path, stop: false, stuck: 0.0 } } }
 
-pub struct Game {
+pub struct Outing {
     pub pilot: Option<Pilot>,
     pub cars: Vec<Car>, pub drive: Option<usize>, pub trash: Vec<Vec3>, pub snares: Vec<Vec3>, free_look: f32, pub dial: Dial, turn_v: Vec2, stare: (usize, f32), cam_l: f32, cam_y: f32,
     pub place: Place, pub birds: Vec<Bird>, pub rng: Rng, pub hour: f32, pub month: usize, pub t: f32,
@@ -69,10 +69,10 @@ pub const EYE: f32 = 1.42;
 /// a bird is big enough when its length is this part of the picture height
 pub const BIG: f32 = 0.22;
 
-impl Game {
-    pub fn new(place: Place, seed: u32, hour: f32, month: usize) -> Game {
+impl Outing {
+    pub fn new(place: Place, seed: u32, hour: f32, month: usize) -> Outing {
         let (pos, yaw) = place.start;
-        let mut g = Game { pilot: None, cars: vec![], drive: None, trash: vec![], snares: vec![], free_look: 0.0, dial: Dial { manual: false, sh: 3, ap: 3, iso: 2 }, turn_v: Vec2::ZERO, stare: (999, 0.0), cam_l: 4.0, cam_y: 0.0, place, birds: vec![], rng: Rng(seed | 1), hour, month, t: 0.0, pos, yaw, pitch: 0.0, body_yaw: yaw, speed: 0.0, walk: 0.0, hop: 0.0, hop_v: 0.0, crouch: 0.0, flat: 0.0, bike: false, view: View::Walk,
+        let mut g = Outing { pilot: None, cars: vec![], drive: None, trash: vec![], snares: vec![], free_look: 0.0, dial: Dial { manual: false, sh: 3, ap: 3, iso: 2 }, turn_v: Vec2::ZERO, stare: (999, 0.0), cam_l: 4.0, cam_y: 0.0, place, birds: vec![], rng: Rng(seed | 1), hour, month, t: 0.0, pos, yaw, pitch: 0.0, body_yaw: yaw, speed: 0.0, walk: 0.0, hop: 0.0, hop_v: 0.0, crouch: 0.0, flat: 0.0, bike: false, view: View::Walk,
             mm: 300.0, lens: 0, bino: 0, near: 0.0, fast: false, breath: 1.0, sway: Vec2::ZERO, turn_rate: 0.0, spawn_t: 0.0, call_gap: 2.0, step_t: 0.0, stuck: 0.0 };
         // look along the way
         let p = if g.place.kind == 0 { vec![] } else { g.place.path.clone() };
@@ -357,7 +357,7 @@ impl Game {
     pub fn update(&mut self, dt: f32, inp: &Input) -> Vec<Ev> {
         let mut ev = vec![];
         self.t += dt;
-        // one hour of the game = 2 minutes
+        // one hour of the program = 2 minutes
         self.hour = (self.hour + dt / 120.0).rem_euclid(24.0);
         if inp.enter {
             match self.usable() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Packs the real map of Son Tra (heights: AWS Terrain Tiles, roads and coast: OpenStreetMap, places: survey of 2024)
-into two small files for the game. 10 m in the world = 1 m in the game, heights 7 to 1."""
+into two small files for the program. 10 m in the world = 1 m in the program, heights 7 to 1."""
 # sontra_map.py <data folder of the realistic version> <assets/map> <sontra_ways.json>
 import json,sys,heapq,math
 import numpy as np
@@ -8,7 +8,7 @@ from scipy import ndimage as nd
 from PIL import Image,ImageDraw
 src=sys.argv[1]; out=sys.argv[2]
 CX,CZ,S=8300.,4350.,10.
-g=json.load(open(src+'/geo.json')); sites=json.load(open(src+'/game.json'))['sites']
+g=json.load(open(src+'/geo.json')); sites=json.load(open(src+'/bird_data.json'))['sites']
 import base64,io
 im=np.asarray(Image.open(io.BytesIO(base64.b64decode(open(src+'/h.b64').read()))).convert('RGB')).astype(int)
 H=(im[...,0]*256+im[...,1])/50-20; D=im[...,2]*2
@@ -65,7 +65,7 @@ def smooth(p,sig=3.0,step=2.5):
 R=json.load(open(sys.argv[3]))
 roads=[]
 for n,w in R['roads']: roads.append((n,snap(smooth(path(w)),[r[1] for r in roads])))
-# --- height and distance from the coast (+ land, - sea), one value every 5 m of the game
+# --- height and distance from the coast (+ land, - sea), one value every 5 m of the program
 land=D>0
 lab,n=nd.label(land); size=nd.sum(land,lab,range(1,n+1)); land=np.isin(lab,[i+1 for i in range(n) if size[i]>400])
 sd=nd.distance_transform_edt(land)-nd.distance_transform_edt(~land); sd=np.where(sd>0,sd-.5,sd+.5)*2.5

@@ -1,6 +1,6 @@
 //! What the camera sees: light by the hour, ground, plants, birds, the photographer.
 use crate::data::SPECIES;
-use crate::game::*;
+use crate::outing::*;
 use crate::mesh::*;
 use crate::people;
 use crate::place::*;
@@ -181,12 +181,12 @@ impl View3 {
     }
 
     /// cars, their driver, the teacher at the school, rubbish and traps
-    pub fn stuff(&self, items: &mut Vec<Item>, g: &Game) {
+    pub fn stuff(&self, items: &mut Vec<Item>, g: &Outing) {
         let mut put = |mesh: usize, m: Mat4| items.push(Item { mesh, model: m, shadow: true, fill: 0.0 });
         let flip = Mat4::from_scale(vec3(1.0, 1.0, -1.0));
         for (i, c) in g.cars.iter().enumerate() {
             // looking through the camera: your own vehicle is not in the picture
-            if g.drive == Some(i) && g.view != crate::game::View::Walk { continue; }
+            if g.drive == Some(i) && g.view != crate::outing::View::Walk { continue; }
             let jeep = c.kind == 1;
             let base = Mat4::from_translation(c.pos) * Mat4::from_rotation_y(c.yaw) * Mat4::from_rotation_z(c.tilt.x) * Mat4::from_rotation_x(c.tilt.y) * if jeep || g.drive == Some(i) { Mat4::IDENTITY } else { Mat4::from_rotation_x(-0.16) };
             put(self.cars[if jeep { 2 } else { 0 }], base);
@@ -212,9 +212,9 @@ impl View3 {
         for (i, p) in g.snares.iter().enumerate() { put(self.junk[3], Mat4::from_translation(*p) * Mat4::from_rotation_y(i as f32 * 1.7)); }
         if g.place.kind == 0 && !g.is_night() {
             // she stands on the porch and waves
-            let p = Game::door() + vec3(0.2, 0.33, 2.2);
+            let p = Outing::door() + vec3(0.2, 0.33, 2.2);
             let v = g.pos - p;
-            let yaw = if v.length() < 14.0 { Game::yaw_to(v) } else { 0.0 };
+            let yaw = if v.length() < 14.0 { Outing::yaw_to(v) } else { 0.0 };
             let b = Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
             let [torso, head, arm, leg] = self.teacher;
             put(torso, b);
@@ -288,7 +288,7 @@ impl View3 {
         });
     }
 
-    pub fn birds(&mut self, g: &Game, cam: &Cam, items: &mut Vec<Item>) {
+    pub fn birds(&mut self, g: &Outing, cam: &Cam, items: &mut Vec<Item>) {
         for b in &g.birds {
             let v = b.pos - cam.pos;
             let d = v.length();

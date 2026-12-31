@@ -1,11 +1,11 @@
-// Fingers: the game looks once in every picture. A quick tap, or a tap with a tiny slide, can begin and go on between
+// Fingers: the program looks once in every picture. A quick tap, or a tap with a tiny slide, can begin and go on between
 // two pictures, and the beginning would be lost. So what follows a beginning waits for the next picture.
 let SF_NEW=new Set(),SF_LATE=[];
 function SF_TOUCH(k,id,x,y){
  if(k===SAPP_EVENTTYPE_TOUCHES_BEGAN){if(SF_NEW.has(id)||SF_LATE.some(e=>e[1]===id)){SF_LATE.push([k,id,x,y]);return}SF_NEW.add(id);wasm_exports.touch(k,id,x,y);return}
  if(SF_NEW.has(id)||SF_LATE.some(e=>e[1]===id))SF_LATE.push([k,id,x,y]);else wasm_exports.touch(k,id,x,y)}
 function SF_FRAME(){SF_NEW.clear();if(!SF_LATE.length)return;const l=SF_LATE;SF_LATE=[];for(const e of l)SF_TOUCH(...e)}
-// Sound on phones. It has to come before the game's own script, which opens the sound.
+// Sound on phones. It has to come before the program's own script, which opens the sound.
 (function(){
 const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const all=[];let hush=null;
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -15,7 +15,7 @@ function New(o){const c=new A(o);all.push(c);
   l.threshold.value=-14;l.knee.value=12;l.ratio.value=10;l.attack.value=.004;l.release.value=.25;g.connect(h);h.connect(l);l.connect(c.destination);Object.defineProperty(c,'destination',{value:g})}catch(e){}
  return c}
 New.prototype=A.prototype;window.AudioContext=New;if(window.webkitAudioContext)window.webkitAudioContext=New;
-// the silent switch of an iPhone mutes web games; a game may ask to play like music does
+// the silent switch of an iPhone mutes web pages; a page may ask to play like music does
 function loud(){
  try{if(navigator.audioSession){if(navigator.audioSession.type!=='playback')navigator.audioSession.type='playback';return}}catch(e){}
  if(!(/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)))return;

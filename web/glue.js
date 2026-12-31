@@ -36,7 +36,7 @@ miniquad_add_plugin({name:'gbf',version:1,register_plugin:function(o){const e=o.
  e.gbf_info=()=>(fingers?1:0)|(VI?2:0)|(document.pointerLockElement?4:0);
  e.gbf_open=(k,n)=>{const u=dec(k,n);if(/^https:\/\//.test(u))window.open(u,'_blank','noopener')};
  e.gbf_full=(v)=>{try{if(v){const p=document.documentElement.requestFullscreen();if(p)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen()}catch(e){}};
- e.gbf_do=(w)=>{if(w===0){$('wait').classList.add('gone');window.GBF_READY=performance.now();setTimeout(()=>$('glcanvas').focus(),50)}else if(APP){if(window.GBFApp)window.GBFApp.quit();else location.reload()}else if(document.referrer&&history.length>1)history.back();else location.href='./'};
+ e.gbf_do=(w)=>{if(w===0){$('wait').classList.add('gone');window.GBF_READY=performance.now();setTimeout(()=>$('glcanvas').focus(),50)}else if(APP){if(window.GBFApp)window.GBFApp.quit();else location.reload()}else if(document.referrer&&history.length>1)history.back();else location.href='../software/grand-bird-learning'};
  e.gbf_ask=(p,n)=>{answer=null;const i=$('askt');$('askl').textContent=VI?'Bạn tên gì?':'What is your name?';i.value=dec(p,n);$('ask').classList.add('on');setTimeout(()=>i.focus(),30)};
  e.gbf_answer=(o,max)=>{if(answer===null)return -1;const b=new TextEncoder().encode(answer).slice(0,max);new Uint8Array(wasm_memory.buffer,o,max).set(b);answer=null;return b.length};
  e.gbf_flute=flute;
@@ -53,7 +53,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeo
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
 $('glcanvas').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
-// on the website: keep the game on the device, so that it opens without internet the next time (sw.js looks here, too)
+// on the website: keep the program on the device, so that it opens without internet the next time (sw.js looks here, too)
 async function got(src){
  const K=window.GBF_KEEP;if(!K||!window.caches)return fetch(src);
  try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -67,7 +67,7 @@ async function start(){
  const t=document.createElement('canvas').getContext('webgl2');
  if(!t){$('t4').textContent=W[1];$('bar').style.display='none';return}
  const x=t.getExtension('WEBGL_lose_context');if(x)x.loseContext();
- const r=await got($('wait').dataset.src);if(!r.ok)throw new Error('The game file did not load ('+r.status+')');
+ const r=await got($('wait').dataset.src);if(!r.ok)throw new Error('The file did not load ('+r.status+')');
  const n=@SIZE@;const rd=r.body.getReader();const l=[];let g=0;for(;;){const {done,value}=await rd.read();if(done)break;l.push(value);g+=value.length;$('fill').style.width=Math.min(100,g/n*100)+'%'}
  const gz=new Uint8Array(g);let o=0;for(const v of l){gz.set(v,o);o+=v.length}
  // some servers unpack the file on the way

@@ -1,7 +1,7 @@
-# makes src/data.rs from the checked game data. Run: python3 tools/gen.py DATA_FOLDER GBIF_JSON
+# makes src/data.rs from the checked bird data. Run: python3 tools/gen.py DATA_FOLDER GBIF_JSON
 import json,sys,os,shutil
 D,G=sys.argv[1],json.load(open(sys.argv[2])); H=os.path.dirname(os.path.abspath(__file__))+'/../'
-g=json.load(open(D+'/game.json')); b2={b['id']:b for b in json.load(open(D+'/birds2.json'))['birds']}
+g=json.load(open(D+'/bird_data.json')); b2={b['id']:b for b in json.load(open(D+'/birds2.json'))['birds']}
 S=[b for b in g['birds']]+[b2['rtrogon'],b2['hbf']]
 MN='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 # species of the beach and river and of the mountain forest: only with public records there AND the right habitat
@@ -22,7 +22,7 @@ def months(place,b):
 SVI={'douc':'đầu và thân 55-63 cm, đuôi trắng dài','loris':'khoảng 20 cm, nhẹ hơn nửa ký'}
 SVI.update(json.load(open(H+'tools/size_vi.json')))
 q=lambda s:json.dumps(s or '',ensure_ascii=False)
-out=['//! Made by tools/gen.py from "game data.zip". Do not edit by hand.','pub struct Sp { pub id: &\'static str, pub animal: bool, pub sci: &\'static str, pub name: [&\'static str; 2], pub cm: f32, pub size: [&\'static str; 2], pub coin: i32, pub away: f32,',
+out=['//! Made by tools/gen.py from "bird data.zip". Do not edit by hand.','pub struct Sp { pub id: &\'static str, pub animal: bool, pub sci: &\'static str, pub name: [&\'static str; 2], pub cm: f32, pub size: [&\'static str; 2], pub coin: i32, pub away: f32,',
 '    pub per: &\'static [&\'static str], pub hours: &\'static [[f32; 2]], pub hourt: [&\'static str; 2], pub look: [&\'static str; 2], pub find: [&\'static str; 2], pub fact: [&\'static str; 2], pub iucn: [&\'static str; 2],',
 '    pub credit: &\'static str, pub call_by: &\'static str, pub link: &\'static str,',
 '    /// chance per month in: forest road, beach and river, Bach Ma','    pub month: [[f32; 12]; 3], pub when: [[&\'static str; 2]; 3], pub alt: [[&\'static str; 4]; 3], pub photo: &\'static [u8], pub call: &\'static [u8] }']

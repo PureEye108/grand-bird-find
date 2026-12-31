@@ -1,4 +1,4 @@
-// The flute recordings are not part of the open source files. When they are here, they go into the program; without them the game has no music.
+// The flute recordings are not part of the open source files. When they are here, they go into the program; without them the program has no music.
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(flute)");
     println!("cargo:rerun-if-changed=assets/flute");

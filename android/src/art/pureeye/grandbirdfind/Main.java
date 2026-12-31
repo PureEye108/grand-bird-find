@@ -21,10 +21,10 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Shows the game from the app's own files (folder assets/game). Links to bird pages open in the browser. */
+/** Shows the program from the app's own files (folder assets/app). Links to bird pages open in the browser. */
 public class Main extends Activity {
     static final String HOST = "birds.pureeye.app";
-    static final String HOME = "https://" + HOST + "/game/grand-bird-find.html";
+    static final String HOME = "https://" + HOST + "/app/grand-bird-learning.html";
     WebView web;
 
     @Override
@@ -43,7 +43,7 @@ public class Main extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        s.setUserAgentString(s.getUserAgentString() + " GrandBirdFindApp/0.5");
+        s.setUserAgentString(s.getUserAgentString() + " GrandBirdLearningApp/0.5.1");
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -53,7 +53,7 @@ public class Main extends Activity {
                     return empty(403);
                 }
                 String p = r.getUrl().getPath();
-                if (p == null || !p.startsWith("/game/") || p.contains("..")) {
+                if (p == null || !p.startsWith("/app/") || p.contains("..")) {
                     return empty(404);
                 }
                 p = p.substring(1);
@@ -68,10 +68,10 @@ public class Main extends Activity {
                 }
             }
 
-            /** Android stopped the picture process, for example because memory was short: start again, the game has saved. */
+            /** Android stopped the picture process, for example because memory was short: start again, the program has saved. */
             @Override
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-                android.util.Log.w("GrandBirdFind", "picture process gone, crash=" + (Build.VERSION.SDK_INT >= 26 && d.didCrash()));
+                android.util.Log.w("GrandBirdLearning", "picture process gone, crash=" + (Build.VERSION.SDK_INT >= 26 && d.didCrash()));
                 ((ViewGroup) v.getParent()).removeView(v);
                 v.destroy();
                 web = null;
@@ -161,7 +161,7 @@ public class Main extends Activity {
         hideBars();
     }
 
-    /** Back: the same as the key Esc in the game, so it never closes the game by mistake. */
+    /** Back: the same as the key Esc in the program, so it never closes the program by mistake. */
     @Override
     public void onBackPressed() {
         if (web == null) {

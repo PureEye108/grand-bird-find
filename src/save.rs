@@ -1,4 +1,4 @@
-//! The game saves by itself: a small text file in the user's folder.
+//! The program saves by itself: a small text file in the user's folder.
 use crate::data::*;
 use crate::people::Look;
 
@@ -13,7 +13,7 @@ pub struct Save {
     /// mission now, species and things counted for it, steps of the first lesson done
     pub mis: usize, pub mgot: Vec<usize>, pub mcnt: u32, pub hint: u32, /// the lesson about the camera is done; settings
     pub cam: bool, /// music off, sounds off
-    pub mute: [bool; 2], pub dial: crate::game::Dial,
+    pub mute: [bool; 2], pub dial: crate::outing::Dial,
 }
 impl Save {
     pub fn new() -> Save {
@@ -22,7 +22,7 @@ impl Save {
         lens[0] = true;
         bino[0] = true;
         Save { lang: crate::lang::system(), name: String::new(), look: Look::default(), coins: 0, seen: vec![(0, 0); SPECIES.len()], lens, bino, lens_i: 0, bino_i: 0,
-            open: std::array::from_fn(|i| i == 0), place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: false, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], dial: crate::game::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
+            open: std::array::from_fn(|i| i == 0), place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: false, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], dial: crate::outing::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
     }
     pub fn dir() -> std::path::PathBuf {
         let b = std::env::var("GBF_DIR").or_else(|_| std::env::var("APPDATA").map(|a| a + "/GrandBirdFind")).or_else(|_| std::env::var("HOME").map(|a| a + "/.grandbirdfind")).unwrap_or(".".into());
@@ -68,7 +68,7 @@ impl Save {
                 "mgot" => s.mgot = v.split(';').filter_map(|e| SPECIES.iter().position(|x| x.id == e)).collect(),
                 "mcnt" => s.mcnt = v.parse().unwrap_or(0),
                 "hint" => s.hint = v.parse().unwrap_or(0),
-                "cam" => if let [c, m, a, b, e] = nums(v)[..] { s.cam = c == 1; s.dial = crate::game::Dial { manual: m == 1 && c == 1, sh: a.min(8), ap: b.min(8), iso: e.min(8) }; },
+                "cam" => if let [c, m, a, b, e] = nums(v)[..] { s.cam = c == 1; s.dial = crate::outing::Dial { manual: m == 1 && c == 1, sh: a.min(8), ap: b.min(8), iso: e.min(8) }; },
                 "mute" => if let [a, b] = nums(v)[..] { s.mute = [a == 1, b == 1]; },
                 "tips" => s.tips = v.parse().unwrap_or(0),
                 _ => {}

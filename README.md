@@ -1,13 +1,13 @@
-# Grand Bird Find
+# Grand Bird Learning - Papercraft
 
 > [!IMPORTANT]
-> **Not distributed in Vietnam.** This game is not offered to people in Vietnam. Please do not download, play or share it there. The browser version is closed for Vietnamese addresses.
+> **Not distributed in Vietnam.** This software is not offered to people in Vietnam. Please do not download, use or share it there. The browser version is closed for Vietnamese addresses.
 >
-> **Không phát hành tại Việt Nam.** Trò chơi này không dành cho người chơi ở Việt Nam. Vui lòng không tải về, không chơi và không chia sẻ tại Việt Nam.
+> **Không phát hành tại Việt Nam.** Phần mềm này không dành cho người dùng ở Việt Nam. Vui lòng không tải về, không sử dụng và không chia sẻ tại Việt Nam.
 
-*Đi tìm chim.* A small, cute low poly game about real birds of Vietnam and six other countries. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
+Interactive learning software about real birds of Vietnam and six other countries, in a small, cute papercraft world. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
 
-**[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Game page](https://pureeye.art/software/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
+**[Open in the browser](https://pureeye.art/learn/grand-bird-learning)** · **[About the software](https://pureeye.art/software/grand-bird-learning)** · **[Download](https://github.com/PureEye108/grand-bird-learning/releases/latest)**
 
 ![A white-throated kingfisher on a branch](docs/cover.webp)
 
@@ -25,7 +25,7 @@ A friend lends you an old camera. You start in Vietnam: Son Tra, the beach and r
 | **The camera and its settings** | **Binoculars** |
 | ![Camera](docs/camera.webp) | ![Binoculars](docs/binoculars.webp) |
 
-## In the game
+## What is inside
 
 - 25 missions, a bird school with three lessons: know the birds, nature and ethics, how a camera works.
 - Son Tra is the real map of the mountain, ten times smaller: coast, hills, streams, main roads and 14 named places. Red points show the way to the mission. The other places are made-up land with the real habitats.
@@ -55,18 +55,18 @@ A friend lends you an old camera. You start in Vietnam: Son Tra, the beach and r
 
 | For | File |
 |---|---|
-| Windows 10 and 11 | [Grand-Bird-Find-Windows.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Windows.zip). Unpack, double-click. If a blue warning appears: More info, Run anyway. |
-| Mac, Intel and Apple chip | [Grand-Bird-Find-Mac.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Mac.zip). Not signed: the first time, open System Settings, Privacy & Security, and press Open Anyway. |
-| Linux | [x64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-x64.tar.gz), [ARM64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-arm64.tar.gz) |
-| Android 7 and newer | [Grand-Bird-Find-Android.apk](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Android.apk). Open the file on the phone and allow the installation. It is not from Google Play, so Android asks. |
-| iPhone, iPad | Easiest: open the [game page](https://pureeye.art/games/grand-bird-find) in Safari, then "Add to Home Screen". For people who sign apps themselves: [Grand-Bird-Find-iPhone-unsigned.ipa](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-iPhone-unsigned.ipa). It cannot be installed without an Apple developer signature. |
+| Windows 10 and 11 | [Grand-Bird-Learning-Windows.zip](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-Windows.zip). Unpack, double-click. If a blue warning appears: More info, Run anyway. |
+| Mac, Intel and Apple chip | [Grand-Bird-Learning-Mac.zip](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-Mac.zip). Not signed: the first time, open System Settings, Privacy & Security, and press Open Anyway. |
+| Linux | [x64](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-Linux-x64.tar.gz), [ARM64](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-Linux-arm64.tar.gz) |
+| Android 7 and newer | [Grand-Bird-Learning-Android.apk](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-Android.apk). Open the file on the phone and allow the installation. It is not from Google Play, so Android asks. |
+| iPhone, iPad | Easiest: open [this page](https://pureeye.art/learn/grand-bird-learning) in Safari, then "Add to Home Screen". For people who sign apps themselves: [Grand-Bird-Learning-iPhone-unsigned.ipa](https://github.com/PureEye108/grand-bird-learning/releases/latest/download/Grand-Bird-Learning-iPhone-unsigned.ipa). It cannot be installed without an Apple developer signature. |
 
 ## How it is made
 
 Rust with [macroquad](https://github.com/not-fl3/macroquad) and its own small renderer. Birds, people, plants and places are built by code (`bird.rs`, `species.rs`, `world.rs`, `place.rs`). Which bird lives where, and in which month: `data.rs` and `hab.rs`, from GBIF records and published lists (see `CREDITS.txt`).
 
 - Run: `cargo run --release`
-- Test: `cargo run --release -- rounds 12` lets a computer player take photos in all places; `-- checks` drives every road and tests light and shutter.
+- Test: `cargo run --release -- rounds 12` lets the computer walk and take photos in all places; `-- checks` drives every road and tests light and shutter.
 - Browser: `rustup target add wasm32-unknown-unknown`, then `./webmake.sh site` and open the folder with a small web server.
 - Music: the flute recordings are not open and not in this repository. A build from this source has bird calls and nature sounds, but no music.
 

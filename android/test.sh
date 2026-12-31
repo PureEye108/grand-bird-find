@@ -2,7 +2,7 @@
 # starts the app in the emulator and plays with a finger; pictures go to shots/
 mkdir -p shots; A=art.pureeye.grandbirdfind
 pic() { adb exec-out screencap -p > shots/android-$1.png; }
-adb install android/build/Grand-Bird-Find-Android.apk || exit 1
+adb install android/build/Grand-Bird-Learning-Android.apk || exit 1
 adb logcat -c; adb shell am start -W -n $A/.Main
 sleep 75; pic 1-start
 S=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${S%x*}; W=${S#*x}; echo "$W x $H"

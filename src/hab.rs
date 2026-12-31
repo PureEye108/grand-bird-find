@@ -1,4 +1,4 @@
-//! Habitats: which bird may sit where, and the texts that explain it. This table decides every seat in the game.
+//! Habitats: which bird may sit where, and the texts that explain it. This table decides every seat in the program.
 use crate::data::SPECIES;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
