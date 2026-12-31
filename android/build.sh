@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 : "${AAPT_JAR:=$ANDROID_JAR}"
 rm -rf build && mkdir -p build/assets build/cls build/dex res/mipmap-xxxhdpi
 cp -r "$WWW" build/assets/game
-cp ../docs/birdfind-192.png res/mipmap-xxxhdpi/icon.png
+cp icon.png res/mipmap-xxxhdpi/icon.png
 javac -source 8 -target 8 -nowarn -cp "$ANDROID_JAR" -d build/cls src/art/pureeye/grandbirdfind/Main.java
 java -cp "$D8_JAR" com.android.tools.r8.D8 --min-api 24 --lib "$ANDROID_JAR" --output build/dex $(find build/cls -name '*.class')
 aapt package -f -M AndroidManifest.xml -S res -A build/assets -I "$AAPT_JAR" -F build/u.apk

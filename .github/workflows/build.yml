@@ -93,7 +93,7 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown && ./web/app.sh /tmp/www
       - name: the app, signed with a key for this test only
         run: |
-          B=$(ls -d $ANDROID_HOME/build-tools/3* | sort -V | tail -1); P=$(ls -d $ANDROID_HOME/platforms/android-3[4-9]* | sort -V | head -1); echo "$B $P"
+          B=$(ls -d $ANDROID_HOME/build-tools/3[456]* | sort -V | tail -1); P=$(ls -d $ANDROID_HOME/platforms/android-3[4-9]* | sort -V | head -1); echo "$B $P"
           echo testtest > /tmp/pw; keytool -genkeypair -keystore /tmp/t.jks -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=test -storepass testtest
           PATH="$B:$PATH" WWW=/tmp/www ANDROID_JAR=$P/android.jar D8_JAR=$B/lib/d8.jar KEYSTORE=/tmp/t.jks KEY_ALIAS=t KEY_PASS_FILE=/tmp/pw ./android/build.sh
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
