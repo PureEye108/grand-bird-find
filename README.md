@@ -1,10 +1,5 @@
 # Grand Bird Learning - Papercraft
 
-> [!IMPORTANT]
-> **Not distributed in Vietnam.** This software is not offered to people in Vietnam. Please do not download, use or share it there. The browser version is closed for Vietnamese addresses.
->
-> **Không phát hành tại Việt Nam.** Phần mềm này không dành cho người dùng ở Việt Nam. Vui lòng không tải về, không sử dụng và không chia sẻ tại Việt Nam.
-
 Interactive learning software about real birds of Vietnam and six other countries, in a small, cute papercraft world. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
 
 **[Open in the browser](https://pureeye.art/learn/grand-bird-learning)** · **[About the software](https://pureeye.art/software/grand-bird-learning)** · **[Download](https://github.com/PureEye108/grand-bird-learning/releases/latest)**
