@@ -14,7 +14,9 @@ final class PlayTest: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch(); sleep(60); shot("start")
         at(0.36, 0.46).tap(); sleep(4); shot("language")
-        at(0.5, 0.26).tap(); sleep(1); app.typeText("Mai"); at(0.5, 0.43).tap(); sleep(3); shot("name")
+        let f = app.webViews.textFields.firstMatch
+        if f.waitForExistence(timeout: 10) { f.tap(); sleep(2); f.typeText("Mai\n"); sleep(4) }
+        shot("name")
         for _ in 1...6 { at(0.36, 0.71).tap(); sleep(3); at(0.90, 0.94).tap(); sleep(3); shot("next") }
         shot("play")
         at(0.13, 0.78).press(forDuration: 0.2, thenDragTo: at(0.13, 0.6), withVelocity: .slow, thenHoldForDuration: 4); shot("walked")

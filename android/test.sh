@@ -7,7 +7,8 @@ adb logcat -c; adb shell am start -W -n $A/.Main
 sleep 75; pic 1-start
 S=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); H=${S%x*}; W=${S#*x}; echo "$W x $H"
 t() { adb shell input tap $((W * $1 / 100)) $((H * $2 / 100)); sleep 4; }
-t 64 49; t 39 46; pic 2-language; t 50 26; adb shell input text Mai; t 50 43; pic 2-name
+t 64 49; sleep 10; pic 1-note; t 37 47; sleep 6; pic 2-language; t 37 47; sleep 6; pic 2-language2
+t 50 26; adb shell input text Mai; sleep 4; pic 2-typed; adb shell input keyevent ENTER; sleep 6; pic 2-name
 for i in 11 12 13 14 15 16 17; do t 39 71; t 90 94; pic 2-next$i; done
 adb shell input swipe $((W * 13 / 100)) $((H * 78 / 100)) $((W * 13 / 100)) $((H * 60 / 100)) 5000; sleep 2; pic 3-walked
 adb shell input keyevent BACK; sleep 4; pic 4-back
