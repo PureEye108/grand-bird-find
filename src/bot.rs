@@ -135,7 +135,8 @@ impl Bot {
 /// rounds without a window
 pub fn rounds(n: u32, minutes: f32) {
     let mut all = Report::default();
-    for kind in 0..3 {
+    let only: Option<usize> = std::env::var("PLACE").ok().and_then(|v| v.parse().ok());
+    for kind in (0..crate::place::NP).filter(|k| only.map_or(true, |o| o == *k)) {
         for r in 0..n {
             let (hour, month) = ([6.2, 15.6, 8.5][r as usize % 3], [2, 10, 6][r as usize % 3]);
             let mut g = Game::new(crate::place::Place::build(kind), 1000 + r * 77 + kind as u32, hour, month);
@@ -149,7 +150,7 @@ pub fn rounds(n: u32, minutes: f32) {
                         *k.entry(format!("{:?}", p.hab)).or_default() += 1;
                         // nearest open water around the seat
                         let mut d = 99.0f32;
-                        for a in 0..24 { for r in 0..70 { let (x, z) = (p.pos.x + (a as f32 * 0.2618).cos() * r as f32 * 0.5, p.pos.z + (a as f32 * 0.2618).sin() * r as f32 * 0.5); let h = crate::place::height(kind, x, z); if (kind != 2 && h < 0.0) || ((x - crate::place::path_x(z) - crate::land::STREAM).abs() < 1.7 && kind == 2) || (kind == 0 && crate::land::stream_d(x, z) < 0.9) { d = d.min(r as f32 * 0.5); } } }
+                        for a in 0..24 { for r in 0..70 { let (x, z) = (p.pos.x + (a as f32 * 0.2618).cos() * r as f32 * 0.5, p.pos.z + (a as f32 * 0.2618).sin() * r as f32 * 0.5); let h = crate::place::height(kind, x, z); if (crate::place::water(kind) > -1.0 && h < 0.0) || ((x - crate::place::path_x(z) - crate::land::STREAM).abs() < 1.7 && kind == 2) || (kind == 0 && crate::land::stream_d(x, z) < 0.9) { d = d.min(r as f32 * 0.5); } } }
                         far = far.max(d);
                     }
                     println!("  {:9} {k:?}  farthest from water {far:.0} m{}", s.id, if k.values().sum::<usize>() < 5 { "   FEW SEATS" } else { "" });
@@ -249,7 +250,7 @@ fn tour() {
 /// the autopilot in all places, to every named place and to random spots
 pub fn pilots() {
     let dt = 1.0 / 30.0;
-    for kind in 0..3 { for car in 0..2u8 {
+    for kind in 0..crate::place::NP { for car in 0..2u8 {
         let mut g = Game::new(crate::place::Place::build(kind), 5, 9.0, 2);
         let i = g.cars.iter().position(|c| c.kind == car).unwrap();
         g.drive = Some(i); g.pos = g.cars[i].pos;
@@ -283,11 +284,53 @@ pub fn pilots() {
         println!("autopilot place {kind} {}: {} trips, {dist:.0} m in {all:.0} s ({:.0} km/h), not arrived {bad}, crashes {crash}, put forward {jumps}, farthest from the way {off:.1} m, stops within {worst:.1} m", ["scooter", "jeep"][car as usize], goals.len(), dist / all * 3.6);
     } }
 }
+/// photos from the seat: refused while driving, possible when the vehicle stands, and it drives on afterwards
+fn from_seat() {
+    use crate::game::View;
+    let dt = 1.0 / 30.0;
+    let (mut tries, mut hits, mut moving, mut on, mut stars) = (0, 0, 0, 0, [0; 4]);
+    for kind in 0..crate::place::NP { for car in 0..2u8 {
+        let mut g = Game::new(crate::place::Place::build(kind), 5, 9.0, if kind == 6 { 5 } else { 1 });
+        let Some(i) = g.cars.iter().position(|c| c.kind == car) else { continue };
+        g.pos = g.cars[i].pos + vec3(0.6, 0.0, 0.6);
+        g.update(dt, &Input { enter: true, ..Default::default() });
+        for _ in 0..60 { g.update(dt, &Input { mv: vec2(0.0, 1.0), ..Default::default() }); }
+        if g.speed > 1.0 { g.update(dt, &Input { mv: vec2(0.0, 1.0), view: View::Camera, ..Default::default() }); if g.view == View::Camera { moving += 1; } }
+        let mut n = 0;
+        while !g.parked() && n < 300 { let v = g.cars[i].speed; g.update(dt, &Input { mv: vec2(0.0, if v > 0.4 { -1.0 } else { 0.0 }), ..Default::default() }); n += 1; }
+        // the nearest seat with a free view, and a bird on it
+        let e = g.eye();
+        let q = (0..g.place.perches.len()).filter(|q| { let p = g.place.perches[*q].pos + Vec3::Y * 0.1; let d = p.distance(e); g.place.perches[*q].kind != "swim" && d > 6.0 && d < 40.0 && g.place.clear(e, p) && !g.place.leaves(p, 0.05) }).min_by(|a, b| g.place.perches[*a].pos.distance(e).total_cmp(&g.place.perches[*b].pos.distance(e)));
+        let Some(q) = q else { println!("seat: place {kind} car {car}: no perch in view"); continue };
+        tries += 1;
+        let old = g.pos;
+        for _ in 0..40 { g.update(dt, &Input { view: View::Camera, zoom: 3.0, ..Default::default() }); }
+        let open = g.place.perches[q].open;
+        { let p = g.place.perches[q].pos; let b = &mut g.birds[0]; b.pos = p; b.perch = q; b.state = crate::game::State::Sit; b.yaw = Game::yaw_to(vec3(-open.z, 0.0, open.x)); }
+        let v = (g.aim_point(0) - g.eye()).normalize();
+        g.yaw = Game::yaw_to(v); g.pitch = v.y.asin();
+        let ev = g.update(0.001, &Input { view: View::Camera, shoot: true, ..Default::default() });
+        for x in ev { if let Ev::Shot(s) = x { if s.bird.is_some() { hits += 1; } stars[s.stars as usize] += 1; } }
+        if g.pos.distance(old) > 0.05 { println!("seat: place {kind} car {car} rolled {:.2} m", g.pos.distance(old)); }
+        for _ in 0..60 { g.update(dt, &Input { mv: vec2(0.0, 1.0), ..Default::default() }); }
+        if g.view == View::Walk && g.drive == Some(i) && g.pos.distance(old) > 1.0 { on += 1; }
+    } }
+    println!("photos from the seat: {tries} tries, {hits} birds in the picture, stars {stars:?}, camera while driving {moving}, drove on {on}");
+}
 pub fn checks() {
+    {
+        // the jump: height, time, and back on the ground
+        let mut g = Game::new(crate::place::Place::build(1), 3, 9.0, 2);
+        let (y0, mut top, mut air) = (g.pos.y, 0.0f32, 0.0);
+        g.update(0.016, &Input { jump: true, ..Default::default() });
+        while g.hop > 0.0 && air < 5.0 { top = top.max(g.pos.y - y0); air += 0.016; g.update(0.016, &Input::default()); }
+        println!("jump: {top:.2} m high, {air:.2} s, on the ground again {:.2} m", g.pos.y - y0);
+    }
+    from_seat();
     pilots();
     let dt = 1.0 / 30.0;
     tour();
-    for kind in 1..3 {
+    for kind in 1..crate::place::NP {
         for car in 0..2u8 {
             let mut g = Game::new(crate::place::Place::build(kind), 77, 9.0, 2);
             let Some(i) = g.cars.iter().position(|c| c.kind == car) else { continue };
@@ -295,7 +338,7 @@ pub fn checks() {
             let ev = g.update(dt, &Input { enter: true, ..Default::default() });
             let on = ev.iter().any(|e| matches!(e, Ev::Ride));
             // to the south end, then to the north end
-            let line = |z: f32| match kind { 1 => if car == 1 { 12.0 } else { 26.5 }, _ => crate::place::path_x(z) };
+            let line = |z: f32| match kind { 1 => if car == 1 { 12.0 } else { 26.5 }, 3.. => crate::wild::tx(kind, z), _ => crate::place::path_x(z) };
             let (mut green, mut near, mut all) = (0, 0, 0);
             let (mut crash, mut t, mut top, mut out, mut low) = (0, 0.0, 0.0f32, 0.0f32, 0);
             for goal in [430.0f32, -430.0] {

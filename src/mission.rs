@@ -25,7 +25,7 @@ pub enum Goal {
 pub struct Mission { pub name: [&'static str; 2], pub goal: [&'static str; 2], pub why: [&'static str; 2], pub what: Goal, pub coins: i32, pub place: Option<usize> }
 pub const TRASH: u32 = 8;
 pub const SNARES: u32 = 5;
-pub static MISSIONS: [Mission; 19] = [
+pub static MISSIONS: [Mission; 25] = [
     Mission { name: ["First birds", "Những con chim đầu tiên"], goal: ["Take photos of 3 different birds", "Chụp ảnh 3 loài chim khác nhau"], what: Goal::Species(3), coins: 20, place: None,
         why: ["Walk slowly, listen, and look at wires, bush tops and flowers. Every bird you name gives bird coins.", "Đi chậm, lắng nghe, nhìn dây điện, ngọn bụi và hoa. Mỗi con chim gọi đúng tên cho bạn xu chim."] },
     Mission { name: ["To the bird school", "Đến trường học chim"], goal: ["Drive to the bird school and take the first lesson", "Lái xe đến trường học chim và học bài đầu tiên"], what: Goal::School(0), coins: 30, place: Some(0),
@@ -60,9 +60,21 @@ pub static MISSIONS: [Mission; 19] = [
         why: ["Your ticket is paid. It sits still in the shade at middle height. Look slowly.", "Vé của bạn đã được trả. Nó đậu yên trong bóng râm ở tầng giữa. Hãy nhìn thật chậm."] },
     Mission { name: ["The red lamp", "Ngọn đèn đỏ"], goal: ["Find the Pygmy Slow Loris at night in the forest of Son Tra", "Tìm Cu li nhỏ vào ban đêm trong rừng Sơn Trà"], what: Goal::One(&["loris"]), coins: 80, place: Some(0),
         why: ["White light hurts its eyes, so we use a red lamp. Rest until night in the menu (Esc).", "Ánh sáng trắng làm hại mắt nó, nên ta dùng đèn đỏ. Nghỉ đến tối trong menu (Esc)."] },
+    Mission { name: ["The tallest bird", "Loài chim cao nhất"], goal: ["Fly to India and take a photo of the Sarus Crane", "Bay đến Ấn Độ và chụp Sếu đầu đỏ"], what: Goal::One(&["sarus"]), coins: 80, place: Some(3),
+        why: ["Your ticket is paid. It walks in open marsh, often two together. It sees far: come slowly and low.", "Vé của bạn đã được trả. Nó đi trong đầm trống, thường đi đôi. Nó nhìn rất xa: hãy đến thật chậm và thấp."] },
+    Mission { name: ["Morning in the savanna", "Buổi sáng trên thảo nguyên"], goal: ["Fly to Kenya and take photos of 4 species", "Bay đến Kenya và chụp 4 loài"], what: Goal::Species(4), coins: 80, place: Some(4),
+        why: ["Your ticket is paid. Look at the pink line in the water, at the tops of dead trees and at the ground under the acacias.", "Vé của bạn đã được trả. Hãy nhìn vệt hồng trên mặt nước, ngọn cây khô và mặt đất dưới gốc keo."] },
+    Mission { name: ["The city on the cliff", "Thành phố trên vách đá"], goal: ["Fly to Scotland and take photos of 3 species on the sea cliff", "Bay đến Scotland và chụp 3 loài trên vách đá biển"], what: Goal::In(&[Cliff], 3), coins: 90, place: Some(6),
+        why: ["Your ticket is paid. Every ledge belongs to somebody. The birds are here in spring and summer; in winter they live on the open sea.", "Vé của bạn đã được trả. Mỗi gờ đá đều có chủ. Chim ở đây vào mùa xuân và mùa hè; mùa đông chúng sống ngoài khơi."] },
+    Mission { name: ["The long green feathers", "Bộ lông xanh dài"], goal: ["Fly to Costa Rica and take a photo of the Resplendent Quetzal", "Bay đến Costa Rica và chụp Nuốc nữ hoàng"], what: Goal::One(&["quetzal"]), coins: 110, place: Some(5),
+        why: ["Your ticket is paid. It sits still at middle height in the cloud forest. Look for the red belly and the feathers that move in the wind.", "Vé của bạn đã được trả. Nó đậu yên ở tầng giữa trong rừng mây. Hãy tìm cái bụng đỏ và bộ lông bay trong gió."] },
+    Mission { name: ["Dancers in the snow", "Vũ công trong tuyết"], goal: ["Fly to Japan and take a photo of the Red-crowned Crane", "Bay đến Nhật Bản và chụp Sếu Nhật Bản"], what: Goal::One(&["redcrane"]), coins: 100, place: Some(7),
+        why: ["Your ticket is paid. Walk along the river that does not freeze. White birds on white snow: look for the black necks.", "Vé của bạn đã được trả. Hãy đi dọc dòng sông không đóng băng. Chim trắng trên tuyết trắng: hãy tìm những chiếc cổ đen."] },
+    Mission { name: ["The bird with a helmet", "Con chim đội mũ"], goal: ["Fly to Australia and take a photo of the Southern Cassowary", "Bay đến Úc và chụp Đà điểu đầu mào phương nam"], what: Goal::One(&["cassowary"]), coins: 130, place: Some(8),
+        why: ["Your ticket is paid. It cannot fly, but it can run. Look at the forest floor, early or late, and keep your distance.", "Vé của bạn đã được trả. Nó không biết bay nhưng chạy được. Hãy nhìn nền rừng, sáng sớm hoặc chiều muộn, và giữ khoảng cách."] },
     Mission { name: ["The new teacher", "Người thầy mới"], goal: ["Find 15 species, then show your photos to the children at the school", "Tìm 15 loài, rồi cho các em ở trường xem ảnh của bạn"], what: Goal::School(2), coins: 100, place: Some(0),
         why: ["People protect what they know by name.", "Người ta bảo vệ những gì họ biết tên."] },
-    Mission { name: ["The full field book", "Cuốn sổ đầy"], goal: ["Find all 24 birds and animals", "Tìm đủ 24 loài chim và thú"], what: Goal::Book(24), coins: 300, place: None,
+    Mission { name: ["The full field book", "Cuốn sổ đầy"], goal: ["Find all 60 birds and animals", "Tìm đủ 60 loài chim và thú"], what: Goal::Book(60), coins: 300, place: None,
         why: ["The last ones are the hardest. Look at the map: every species has its own home, month and hour.", "Những loài cuối cùng là khó nhất. Hãy xem bản đồ: mỗi loài có nơi ở, tháng và giờ riêng."] },
 ];
 pub fn need(m: usize) -> u32 { match MISSIONS[m].what { Goal::Species(n) | Goal::Trash(n) | Goal::Snare(n) | Goal::In(_, n) | Goal::Dawn(n) | Goal::Book(n) | Goal::Spot(n) | Goal::Manual(n) | Goal::Flight(n) => n, Goal::School(2) => 15, _ => 1 } }

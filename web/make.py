@@ -1,14 +1,14 @@
 # Makes the web files: the page and the packed program.
-# python3 web/make.py <wasm> <out folder> [flute folder on the server] [site] [test]
+# python3 web/make.py <wasm> <out folder> [flute folder on the server] [site] [test] [app]
 import gzip,sys,os,json
 wasm=open(sys.argv[1],'rb').read(); out=sys.argv[2]; a=sys.argv[3:]
-site='site' in a; test='test' in a; a=[x for x in a if x not in('site','test')]
+site='site' in a; test='test' in a; app='app' in a; a=[x for x in a if x not in('site','test','app')]
 os.makedirs(out,exist_ok=True); N='grand-bird-find'
 V=os.environ.get('SITE_VERSION','0.2'); gz=gzip.compress(wasm,9)
 js=open('web/sound.js').read()+';var sf_ok=1;'+open('web/mq_js_bundle.js').read()
 fl=[a[0].rstrip('/')+'/'+n for n in('1','3','2','4')] if a else []
-glue=open('web/glue.js').read().replace('@KEY@','gbf_test' if test else 'gbf').replace('@FLUTE@',json.dumps(fl)).replace('@SIZE@',str(len(gz)))
-T='Grand Bird Find · Đi tìm chim'; D='A small, cute 3D game about real birds of Da Nang and Bach Ma. Walk quietly, listen, take a photo and say the name. Learn where each bird lives. English and Vietnamese. Free, no ads.'
+glue=open('web/glue.js').read().replace('@KEY@','gbf_test' if test else 'gbf').replace('@APP@','true' if app else 'false').replace('@FLUTE@',json.dumps(fl)).replace('@SIZE@',str(len(gz)))
+T='Grand Bird Find · Đi tìm chim'; D='A small, cute 3D game about real birds of Vietnam, India, Kenya, Costa Rica, Scotland, Japan and Australia. Walk quietly, listen, take a photo and say the name. Learn where each bird lives. English and Vietnamese. Free, no ads.'
 head='<meta name="robots" content="noindex,nofollow">' if test else ''
 if site:
     U='https://pureeye.art/games/'+N

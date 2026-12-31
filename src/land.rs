@@ -1,5 +1,6 @@
 //! The shape of the three places: ground, ways, and which habitat every spot belongs to. Kept as grids of 1 m, made once.
 use crate::hab::Hab;
+use crate::wild;
 use crate::mesh::*;
 use crate::place::{path_x, path_y, sx, sz, PATH_W, ROAD_W};
 use macroquad::math::*;
@@ -78,11 +79,11 @@ pub fn school_at() -> Vec3 { static S: OnceLock<Vec3> = OnceLock::new(); *S.get_
 /// 1 on the flat school yard
 pub fn yard(x: f32, z: f32) -> f32 { if (z - SCHOOL).abs() > 23.0 || x > -40.0 || x < -140.0 { return 0.0; } smooth((21.0 - (z - SCHOOL).abs()) / 4.0) * smooth((x - garden_x(SCHOOL) + 32.0) / 4.0) * smooth((garden_x(z) - x - ROAD_W + 1.0) / 1.0) }
 /// where the road leaves the place
-pub fn exits(kind: usize) -> Vec<Vec3> { match kind { 0 => vec![*road("town").last().unwrap()], 1 => vec![vec3(12.0, 2.8, 436.0), vec3(12.0, 2.8, -436.0)], _ => vec![vec3(path_x(436.0), path_y(436.0), 436.0), vec3(path_x(-436.0), path_y(-436.0), -436.0)] } }
+pub fn exits(kind: usize) -> Vec<Vec3> { match kind { 0 => vec![*road("town").last().unwrap()], 1 => vec![vec3(12.0, 2.8, 436.0), vec3(12.0, 2.8, -436.0)], 3.. => [436.0f32, -436.0].iter().map(|z| vec3(wild::tx(kind, *z), wild::ty(kind, *z), *z)).collect(), _ => vec![vec3(path_x(436.0), path_y(436.0), 436.0), vec3(path_x(-436.0), path_y(-436.0), -436.0)] } }
 
 struct Land { n: usize, nk: usize, sx: f32, sz: f32, h: Vec<f32>, way: Vec<f32>, ways: Vec<Way>, /// only Son Tra
     sd: Vec<f32>, road: Vec<f32>, brook: Vec<f32>, roads: Vec<Vec<Vec3>>, streams: Vec<Vec<Vec3>> }
-static LAND: [OnceLock<Land>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+static LAND: [OnceLock<Land>; crate::place::NP] = [const { OnceLock::new() }; crate::place::NP];
 
 fn land(kind: usize) -> &'static Land { LAND[kind].get_or_init(|| bake(kind)) }
 fn at(l: &Land, g: &[f32], x: f32, z: f32) -> f32 {
@@ -105,6 +106,7 @@ pub fn wet(x: f32, z: f32) -> f32 { smooth((x + 65.0) / 6.0) * smooth((-20.0 - x
 fn sd0(x: f32, z: f32, b: f32) -> f32 { soft(&real().sd, x, z) + 10.0 * b }
 fn base(kind: usize, x: f32, z: f32) -> f32 {
     match kind {
+        3.. => wild::base(kind, x, z),
         0 => {
             let b = sandy(x, z);
             let sd = sd0(x, z, b);
@@ -168,6 +170,7 @@ fn base(kind: usize, x: f32, z: f32) -> f32 {
 
 fn plan(kind: usize) -> Vec<(f32, u8, Vec<Vec2>)> {
     match kind {
+        3.. => wild::plan(kind),
         0 => real().trails.iter().map(|(n, p)| (0.9, n.ends_with('*') as u8, p.clone())).collect(),
         1 => {
             let r = |v: &[(f32, f32)]| v.iter().map(|(x, z)| vec2(*x, *z)).collect::<Vec<_>>();
@@ -288,7 +291,7 @@ fn bake(kind: usize) -> Land {
         let y = at(&l, &l.h, garden_x(SCHOOL), SCHOOL);
         for i in 0..n * nk { let (x, z) = xz(i); let k = yard(x, z); if k > 0.0 { l.h[i] += (y - l.h[i]) * k; } }
     }
-    let low = [0.62, 0.75, -99.0][kind];
+    let low = match kind { 0 => 0.62, 1 => 0.75, 2 | 5 => -99.0, _ => 0.62 };
     for (w, look, c) in plan(kind) {
         let q = line(&c);
         let mut y: Vec<f32> = q.iter().map(|p| at(&l, &l.h, p.x, p.y).max(if look == 1 { 0.45 } else { low })).collect();
@@ -300,7 +303,7 @@ fn bake(kind: usize) -> Land {
     let mut pr = blank(&old, n, nk, sx, sz);
     for y in &l.ways {
         // never lift the road or the main path
-        let guard = |x: f32, z: f32| match kind { 0 => { let c = (z + sz) as usize * n + (x + sx) as usize; smooth((l.road[c] - ROAD_W - 0.6) / 1.6) } 2 => smooth(((x - path_x(z)).abs() - PATH_W - 0.4) / 1.2), _ => 1.0 };
+        let guard = |x: f32, z: f32| match kind { 0 => { let c = (z + sz) as usize * n + (x + sx) as usize; smooth((l.road[c] - ROAD_W - 0.6) / 1.6) } 2 => smooth(((x - path_x(z)).abs() - PATH_W - 0.4) / 1.2), 1 => 1.0, _ => smooth(((x - wild::tx(kind, z)).abs() - wild::TW - 0.4) / 1.2) };
         pr.go(&y.p, y.w, 40.0, if y.look == 1 { 3.0 } else { 4.5 }, &mut l.way, if y.look == 2 { None } else { Some(&mut l.h) }, &guard);
     }
     l
@@ -309,6 +312,7 @@ fn bake(kind: usize) -> Land {
 pub fn hab(kind: usize, x: f32, z: f32) -> Hab {
     let y = height(kind, x, z);
     match kind {
+        3.. => wild::hab_of(kind, x, z, y),
         0 => {
             let sd = coast(x, z);
             if sd < 26.0 {

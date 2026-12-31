@@ -96,6 +96,153 @@ Hainan Blue Flycatcher / Đớp ruồi Hải Nam
 CC BY and CC BY-SA mean: free to use when the author is named. Changes made: photos made smaller, calls made shorter,
 faded in and out, and brought to one loudness.
 
+BIRDS OF THE SIX OTHER COUNTRIES (version 0.5)
+
+Sarus Crane / Sếu đầu đỏ (sếu sarus)
+  Photo: © Wairambar Rainforest (CC BY), iNaturalist
+  Call:  © Ben Costamagna (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/508056
+Painted Stork / Giang sen
+  Photo: © Юрий Носков (CC0), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/4743
+Indian Roller / Sả rừng (Ấn Độ)
+  Photo: © Darren Obbard (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/979665
+Grey-headed Swamphen / Trích cồ
+  Photo: © Josiah Londerée (CC BY), iNaturalist
+  Call:  © Sam Hambly (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/474332
+Spotted Owlet / Cú trán trắng
+  Photo: © Parth Kansara (CC BY), iNaturalist
+  Call:  © P Jeganathan (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/20012
+Indian Peafowl / Công lam Ấn Độ
+  Photo: © Krista Maxwell (CC0), iNaturalist
+  Call:  © Ram Dayal Vaishnav (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/1204
+Lesser Flamingo / Hồng hạc nhỏ
+  Photo: © Tejas M (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/4259
+African Fish Eagle / Đại bàng cá châu Phi
+  Photo: © Dave Brown (CC0), iNaturalist
+  Call:  © zolf (CC0), iNaturalist
+  More:  https://www.inaturalist.org/taxa/1505670
+Lilac-breasted Roller / Sả ngực hoa cà
+  Photo: © Irene (CC0), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/2269
+Grey Crowned Crane / Sếu vương miện xám
+  Photo: © Dave Brown (CC0), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/53
+Superb Starling / Sáo rực rỡ (Superb Starling)
+  Photo: © Luis G Restrepo (CC BY), iNaturalist
+  Call:  © rdodhia (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/14939
+Great White Pelican / Bồ nông trắng lớn
+  Photo: © marsyd (CC0), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/4327
+Resplendent Quetzal / Nuốc nữ hoàng
+  Photo: © Derek Spencer (CC BY), iNaturalist
+  Call:  © Kalvin Chan (CC0), iNaturalist
+  More:  https://www.inaturalist.org/taxa/20856
+Keel-billed Toucan / Toucan mỏ cầu vồng
+  Photo: © Aitor (CC BY), iNaturalist
+  Call:  © keesgroenendijk (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/18796
+Lesson's Motmot / Motmot Lesson
+  Photo: © Andrew McKinlay (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/509025
+Three-wattled Bellbird / Chim chuông ba yếm
+  Photo: © datadan (CC BY), iNaturalist
+  Call:  © alicia penney (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/8847
+Violet Sabrewing / Chim ruồi tím (Violet Sabrewing)
+  Photo: © Don Wellmann (CC0), iNaturalist
+  Call:  © Denilson Eliu Ordoñez Moreno (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/5987
+Long-tailed Manakin / Manakin đuôi dài
+  Photo: © Laura Gaudette (CC BY), iNaturalist
+  Call:  © Gabbie Byers (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/14298
+Atlantic Puffin / Hải âu cổ rụt Đại Tây Dương
+  Photo: © bitsandbugs (CC0), iNaturalist
+  Call:  © Steve Lawson (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/4504
+Razorbill / Chim Alca (Razorbill)
+  Photo: © Don Loarie (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/4501
+Black-legged Kittiwake / Mòng biển xira chân đen
+  Photo: © Георгий Виноградов (Georgy Vinogradov) (CC BY), iNaturalist
+  Call:  © Anastasiia Samokhvalova (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/4494
+European Shag / Cốc mào châu Âu
+  Photo: © Huey (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/1289604
+Common Eider / Vịt nhung thường
+  Photo: © Don Loarie (CC BY), iNaturalist
+  Call:  © Donald Davesne (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/7024
+Eurasian Oystercatcher / Chim mò sò
+  Photo: © bitsnbirds (CC BY), iNaturalist
+  Call:  © Дмитрий Дунин (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/4843
+Red-crowned Crane / Sếu Nhật Bản (sếu đỉnh đỏ)
+  Photo: © Christoph Moning (CC BY), iNaturalist
+  Call:  © Jennifer Rycenga (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/39
+Steller's Sea Eagle / Đại bàng biển Steller
+  Photo: © Damien Mullin (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/5304
+Whooper Swan / Thiên nga lớn
+  Photo: © Lihai Song (CC0), iNaturalist
+  Call:  © Andrejus Gaidamavičius (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/6916
+Long-tailed Tit / Bạc má đuôi dài
+  Photo: © Codrin Bucur (CC BY), iNaturalist
+  Call:  © Слава (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/7278
+Great Spotted Woodpecker / Gõ kiến nhỏ sườn đỏ
+  Photo: © Donald Davesne (CC BY), iNaturalist
+  Call:  © Nigel Bentley (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/17871
+White-tailed Eagle / Đại bàng đuôi trắng
+  Photo: © Jan Ebr &amp; Ivana Ebrová (CC BY), iNaturalist
+  Call:  © Thorsten Hackbarth (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/5309
+Southern Cassowary / Đà điểu đầu mào phương nam
+  Photo: © Donald Davesne (CC BY), iNaturalist
+  Call:  © Wairambar Rainforest (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/20500
+Azure Kingfisher / Bói cá thiên thanh
+  Photo: © jaimshae (CC BY), iNaturalist
+  Call:  © Will Cornwell (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/144646
+Papuan Frogmouth / Cú muỗi mỏ quặp Niu Ghi-nê
+  Photo: © Tom Field (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/19710
+Rainbow Lorikeet / Vẹt lorikeet cầu vồng
+  Photo: © Nathan Ruser (CC BY), iNaturalist
+  Call:  © MickWH (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/980095
+Wompoo Fruit Dove / Cu ăn quả Wompoo
+  Photo: © Kai Squires (CC BY), iNaturalist
+  Call:  © Tim (CC BY), iNaturalist
+  More:  https://www.inaturalist.org/taxa/1649776
+Buff-breasted Paradise Kingfisher / Bói cá thiên đường ngực vàng da
+  Photo: © Alan Bell (CC BY), iNaturalist
+  Call:  none (no good free recording found)
+  More:  https://www.inaturalist.org/taxa/980013
+
 FLUTE MUSIC
 From Hung's collection "Music with HH". NOT free for others to use; not under any open licence.
   Anand Murdeshwar (no date), about 6 min 32 s
@@ -108,6 +255,9 @@ Months and places: GBIF records (www.gbif.org), read 28 and 30 Dec 2026, and Le 
 (doi 10.31130/ud-jst.2024.325E). Son Tra: from "game data.zip". Beach and river, and Bach Ma: record counts since 2005 in
 the areas 16.02-16.10 N, 108.19-108.26 E and 16.10-16.30 N, 107.75-107.97 E, as a share of all bird records of the month.
 Lens and binocular prices: from "game data.zip".
+
+The six other countries: GBIF record counts by month in a box around each real place, and Wikipedia articles of the species
+(English, CC BY-SA 4.0), read 30 and 31 Dec 2026, in own words. The land there is NOT a real map: its shape is invented.
 
 THE REAL MAP OF SON TRA
 Coast, roads and trails: (c) OpenStreetMap contributors, Open Database License (www.openstreetmap.org/copyright).

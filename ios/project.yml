@@ -1,0 +1,44 @@
+name: GrandBirdFind
+options:
+  bundleIdPrefix: art.pureeye
+  deploymentTarget: { iOS: "16.4" }
+settings:
+  base: { MARKETING_VERSION: "0.5.0", CURRENT_PROJECT_VERSION: "1", SWIFT_VERSION: "5.0", CODE_SIGN_STYLE: Automatic }
+targets:
+  GrandBirdFind:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - { path: www, type: folder, buildPhase: resources }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: art.pureeye.grandbirdfind
+        PRODUCT_NAME: GrandBirdFind
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Bird Find
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, vi]
+        LSApplicationCategoryType: public.app-category.games
+        ITSAppUsesNonExemptEncryption: false
+        UIStatusBarHidden: true
+        UIRequiresFullScreen: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: art.pureeye.grandbirdfind.uitests, GENERATE_INFOPLIST_FILE: YES }
+    dependencies: [{ target: GrandBirdFind }]
+schemes:
+  GrandBirdFind:
+    build: { targets: { GrandBirdFind: all, UITests: [test] } }
+    test: { targets: [UITests] }
+    archive: { config: Release }

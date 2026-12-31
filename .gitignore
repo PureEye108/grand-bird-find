@@ -2,3 +2,10 @@ target/
 out/
 assets/flute/
 __pycache__/
+android/build/
+android/res/mipmap-xxxhdpi/
+ios/www/
+ios/*.xcodeproj/
+ios/App/Info.plist
+*.jks
+password.txt

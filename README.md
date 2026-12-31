@@ -1,15 +1,17 @@
 # Grand Bird Find
 
-*Đi tìm chim.* A small, cute low poly game about real birds of Vietnam. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
+*Đi tìm chim.* A small, cute low poly game about real birds of Vietnam and six other countries. Walk quietly, listen, take a photo and say the name. Free, no ads, no account. English and Vietnamese.
 
 **[Play in the browser](https://pureeye.art/games/grand-bird-find)** · **[Game page](https://pureeye.art/software/grand-bird-find)** · **[Download](https://github.com/PureEye108/grand-bird-find/releases/latest)**
 
 ![A white-throated kingfisher on a branch](docs/cover.webp)
 
-A friend lends you an old camera. You walk, drive a scooter and crawl over the sand of three places: Son Tra, the beach and river of Da Nang, and the mountain forest of Bach Ma. There are 24 birds and animals, and each one lives only where it really lives: the sandpiper at the water, the rock thrush on rocks, the laughingthrush in the forest. Month and hour count, too.
+A friend lends you an old camera. You start in Vietnam: Son Tra, the beach and river of Da Nang, and the mountain forest of Bach Ma. Then you travel: the marsh of Keoladeo (India), Lake Nakuru (Kenya), the cloud forest of Monteverde (Costa Rica), the cliffs of the Isle of May (Scotland), snowy Kushiro (Japan) and the Daintree rainforest (Australia). There are 60 birds and animals, and each one lives only where it really lives: the sandpiper at the water, the rock thrush on rocks, the laughingthrush in the forest. Month and hour count, too.
 
-| The road above the sea | What is its name? |
+| Nine places | Lake Nakuru in Kenya |
 |---|---|
+| ![Places](docs/places.webp) | ![Kenya](docs/kenya.webp) |
+| **The road above the sea** | **What is its name?** |
 | ![The road](docs/road.webp) | ![Choosing the name](docs/name.webp) |
 | **Where birds live** | **The map** |
 | ![Habitats](docs/habitats.webp) | ![Map](docs/map.webp) |
@@ -20,21 +22,22 @@ A friend lends you an old camera. You walk, drive a scooter and crawl over the s
 
 ## In the game
 
-- 19 missions, a bird school with three lessons: know the birds, nature and ethics, how a camera works.
-- Son Tra is the real map of the mountain, ten times smaller: coast, hills, streams, main roads and 14 named places. Red points show the way to the mission.
-- Walk, run, crouch or crawl. Lower means you can come nearer.
+- 25 missions, a bird school with three lessons: know the birds, nature and ethics, how a camera works.
+- Son Tra is the real map of the mountain, ten times smaller: coast, hills, streams, main roads and 14 named places. Red points show the way to the mission. The other places are made-up land with the real habitats.
+- Walk, run, jump, crouch or crawl. Lower means you can come nearer.
 - Autopilot: on a scooter or jeep, open the map and click on a place.
 - Very wide binoculars: yellow rings show where birds sit, the wheel brings them near.
 - A better photo of the same bird pays again.
-- Scooter, jeep, bicycle, big map and mini map.
+- Scooter, jeep, bicycle, big map and mini map. Stop, and you can take photos from the seat.
 - After the camera lesson: your own shutter, aperture and ISO. Birds in flight need a fast shutter.
-- Real photo, real call, habitat, food and months for every bird, always with the name of the author.
+- Real photo, habitat, food and months for every bird, and a real call for most, always with the name of the author.
 
 ## Keys
 
 | | Computer | Phone, held sideways |
 |---|---|---|
 | Walk, drive | W A S D, R or Shift runs | left thumb |
+| Jump | Space | round button with an arrow |
 | Turn | mouse | right thumb |
 | Walk, run, crouch, crawl | 1 R 2 3 | four figures |
 | Camera, photo | hold right mouse, left mouse | round buttons |
@@ -50,7 +53,8 @@ A friend lends you an old camera. You walk, drive a scooter and crawl over the s
 | Windows 10 and 11 | [Grand-Bird-Find-Windows.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Windows.zip). Unpack, double-click. If a blue warning appears: More info, Run anyway. |
 | Mac, Intel and Apple chip | [Grand-Bird-Find-Mac.zip](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Mac.zip). Not signed: the first time, open System Settings, Privacy & Security, and press Open Anyway. |
 | Linux | [x64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-x64.tar.gz), [ARM64](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Linux-arm64.tar.gz) |
-| iPhone, iPad, Android | No file needed. Open the [game page](https://pureeye.art/games/grand-bird-find), then "Add to Home Screen". |
+| Android 7 and newer | [Grand-Bird-Find-Android.apk](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-Android.apk). Open the file on the phone and allow the installation. It is not from Google Play, so Android asks. |
+| iPhone, iPad | Easiest: open the [game page](https://pureeye.art/games/grand-bird-find) in Safari, then "Add to Home Screen". For people who sign apps themselves: [Grand-Bird-Find-iPhone-unsigned.ipa](https://github.com/PureEye108/grand-bird-find/releases/latest/download/Grand-Bird-Find-iPhone-unsigned.ipa). It cannot be installed without an Apple developer signature. |
 
 ## How it is made
 

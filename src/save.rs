@@ -8,7 +8,7 @@ pub struct Save {
     /// per species: pictures, best stars
     pub seen: Vec<(u32, u8)>,
     pub lens: Vec<bool>, pub bino: Vec<bool>, pub lens_i: usize, pub bino_i: usize,
-    pub open: [bool; 3], pub place: usize, pub hour: f32, pub month: usize,
+    pub open: [bool; crate::place::NP], pub place: usize, pub hour: f32, pub month: usize,
     pub music: f32, pub sound: f32, pub mouse: f32, pub quality: usize, pub help: bool, pub full: bool, pub tips: u32,
     /// mission now, species and things counted for it, steps of the first lesson done
     pub mis: usize, pub mgot: Vec<usize>, pub mcnt: u32, pub hint: u32, /// the lesson about the camera is done; settings
@@ -22,7 +22,7 @@ impl Save {
         lens[0] = true;
         bino[0] = true;
         Save { lang: crate::lang::system(), name: String::new(), look: Look::default(), coins: 0, seen: vec![(0, 0); SPECIES.len()], lens, bino, lens_i: 0, bino_i: 0,
-            open: [true, false, false], place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: false, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], dial: crate::game::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
+            open: std::array::from_fn(|i| i == 0), place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: false, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], dial: crate::game::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
     }
     pub fn dir() -> std::path::PathBuf {
         let b = std::env::var("GBF_DIR").or_else(|_| std::env::var("APPDATA").map(|a| a + "/GrandBirdFind")).or_else(|_| std::env::var("HOME").map(|a| a + "/.grandbirdfind")).unwrap_or(".".into());
@@ -54,8 +54,8 @@ impl Save {
                 "lens" => for (i, c) in v.chars().enumerate().take(s.lens.len()) { s.lens[i] |= c == '1'; },
                 "bino" => for (i, c) in v.chars().enumerate().take(s.bino.len()) { s.bino[i] |= c == '1'; },
                 "use" => if let [a, b] = nums(v)[..] { s.lens_i = a.min(LENSES.len() - 1); s.bino_i = b.min(BINOS.len() - 1); },
-                "open" => for (i, c) in v.chars().enumerate().take(3) { s.open[i] |= c == '1'; },
-                "place" => s.place = v.parse().unwrap_or(0).min(2),
+                "open" => for (i, c) in v.chars().enumerate().take(crate::place::NP) { s.open[i] |= c == '1'; },
+                "place" => s.place = v.parse().unwrap_or(0).min(crate::place::NP - 1),
                 "hour" => s.hour = f().unwrap_or(6.4).rem_euclid(24.0),
                 "month" => s.month = v.parse().unwrap_or(0).min(11),
                 "music" => s.music = f().unwrap_or(0.5).clamp(0.0, 1.0),

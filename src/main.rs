@@ -1,7 +1,9 @@
 #![allow(dead_code, clippy::all)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! Grand Bird Find, the small cute version.
-mod animals; mod app; mod audio; mod bird; mod bot; mod data; mod game; mod hab; mod land; mod lang; mod map; mod mesh; mod mission; mod people; mod place; mod plat; mod render; mod save; mod species; mod things; mod ui; mod view; mod world;
+mod animals; mod app; mod audio; mod bird; mod bot; mod data; mod game; mod hab; mod land; mod lang; mod map; mod mesh; mod mission; mod people; mod place; mod plat; mod render; mod save; mod species;
+mod world_birds;
+mod wild; mod things; mod ui; mod view; mod world;
 
 /// on laptops with two graphics cards: ask for the strong one
 #[cfg(windows)]

@@ -97,6 +97,8 @@ fn note(o: &mut [f32], t: f32, hz: f32, len: f32, amp: f32, kind: u8) {
     }
 }
 
+/// which of the sounds of nature belongs to a place
+pub fn bed(kind: usize) -> u8 { [0, 1, 2, 0, 0, 2, 1, 0, 2][kind] }
 /// wind, waves, brook, night insects: 14 s loops
 fn nature(kind: u8) -> Vec<u8> {
     let n = SR * 14;
@@ -168,7 +170,7 @@ impl Audio {
         self.order(first % FLUTE.len());
     }
     pub async fn place(&mut self, kind: usize) {
-        for k in [kind as u8, 3] { let n = format!("nature{k}"); if !self.snd.contains_key(&n) { self.add(&n, nature(k), vec![]).await; } }
+        for k in [bed(kind), 3] { let n = format!("nature{k}"); if !self.snd.contains_key(&n) { self.add(&n, nature(k), vec![]).await; } }
         for s in SPECIES.iter() { if s.month[kind].iter().any(|x| *x > 0.0) && !s.call.is_empty() && !self.snd.contains_key(s.id) { self.mono(s.id, ogg(s.call)).await; } }
     }
     /// the engine: 0 = off

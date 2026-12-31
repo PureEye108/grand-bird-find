@@ -20,7 +20,7 @@ use screens::HINTS;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Scr { Title, Lang, Name, Look, Play, Pause, Quiz, Card(usize, bool), Book, Shop, Places, Settings, Intro(usize), Brief, Map, Missions, Mission, School }
 
-const TICKET: [i32; 3] = [0, 40, 100];
+const TICKET: [i32; crate::place::NP] = [0, 40, 100, 60, 80, 120, 80, 100, 120];
 
 struct Result_ { shot: Shot, names: Vec<usize>, picked: Option<usize>, coins: i32, first: bool, /// best stars before this photo
     old: u8, pic: Texture2D }
@@ -106,9 +106,9 @@ impl App {
         let g = Game::new(p, (miniquad::date::now() as u64 & 0xffffff) as u32, s.hour, s.month);
         let n = SPECIES.len();
         let mut a = App { ui, v, g, s, au, test: false, real: None, goal: String::new(), get_off: false, typed: (0, 0.0), scr: if first { Scr::Lang } else { Scr::Title }, from: Scr::Title, t: 0.0, st: 0.0, res: None, photos: (0..n).map(|_| None).collect(), small: (0..n).map(|_| None).collect(), budget: 2, mine: (0..n).map(|_| None).collect(),
-            thumbs: [&include_bytes!("../assets/place0.jpg")[..], &include_bytes!("../assets/place1.jpg")[..], &include_bytes!("../assets/place2.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
+            thumbs: [&include_bytes!("../assets/place0.jpg")[..], &include_bytes!("../assets/place1.jpg")[..], &include_bytes!("../assets/place2.jpg")[..], &include_bytes!("../assets/place3.jpg")[..], &include_bytes!("../assets/place4.jpg")[..], &include_bytes!("../assets/place5.jpg")[..], &include_bytes!("../assets/place6.jpg")[..], &include_bytes!("../assets/place7.jpg")[..], &include_bytes!("../assets/place8.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
             toast: (String::new(), 0.0), call: None, tab: 0, grabbed: false, last_m: Vec2::ZERO, view: crate::game::View::Walk, flash: 0.0, bot: None, bot_t: 0.0, slow: (0.0, 0), keys_t: 14.0, load: None, played: false, move_t: 0.0, speed_log: vec![], clean: false, good: 0, patience: 3,
-            map, habs: [&include_bytes!("../assets/hab0.jpg")[..], &include_bytes!("../assets/hab1.jpg")[..], &include_bytes!("../assets/hab2.jpg")[..], &include_bytes!("../assets/hab3.jpg")[..], &include_bytes!("../assets/hab4.jpg")[..], &include_bytes!("../assets/hab5.jpg")[..], &include_bytes!("../assets/hab6.jpg")[..], &include_bytes!("../assets/hab7.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
+            map, habs: [&include_bytes!("../assets/hab0.jpg")[..], &include_bytes!("../assets/hab1.jpg")[..], &include_bytes!("../assets/hab2.jpg")[..], &include_bytes!("../assets/hab3.jpg")[..], &include_bytes!("../assets/hab4.jpg")[..], &include_bytes!("../assets/hab5.jpg")[..], &include_bytes!("../assets/hab6.jpg")[..], &include_bytes!("../assets/hab7.jpg")[..], &include_bytes!("../assets/hab1.jpg")[..], &include_bytes!("../assets/hab9.jpg")[..], &include_bytes!("../assets/hab10.jpg")[..], &include_bytes!("../assets/hab11.jpg")[..]].iter().filter_map(|b| jpg(b)).collect(),
             zone: (Hab::Sky, 0.0, 0.0), less: (9, 0, None, 0), done: None, back: Scr::Book, stance: 0, hint_t: 0.0, walked: 0.0, lain: false, saw_map: false, pick: 0, auto_z: None, gps: (vec![], 0.0), f_walk: None, f_turn: None, f_hold: None, f_new: vec![], was_locked: false, asked: false };
         a.g.dial = a.s.dial;
         a.props();
@@ -200,14 +200,23 @@ impl App {
         if is_key_pressed(KeyCode::Q) { self.view = if self.view == V::Camera { V::Walk } else { V::Camera }; self.keys_t = self.keys_t.max(6.0); }
         if is_mouse_button_pressed(MouseButton::Right) { self.view = V::Camera; self.keys_t = self.keys_t.max(6.0); }
         if is_mouse_button_released(MouseButton::Right) && self.view == V::Camera { self.view = V::Walk; }
-        if self.g.drive.is_some() { self.view = V::Walk; self.stance = 0; }
+        if self.g.parked() && self.view == V::Walk && is_mouse_button_down(MouseButton::Right) { self.view = V::Camera; }
+        self.in_car();
         i.view = self.view;
         let w = mouse_wheel().1;
         if w != 0.0 { i.zoom = w.signum() * 1.3; }
         if d(KeyCode::X) { i.zoom += 5.0 * dt; }
         if d(KeyCode::Z) { i.zoom -= 5.0 * dt; }
-        i.shoot = (is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Space)) && self.view == V::Camera && self.g.view == V::Camera && self.st > 0.3;
+        i.jump = is_key_pressed(KeyCode::Space) && self.st > 0.2;
+        if i.jump && self.view == V::Walk && self.stance != 3 { self.stance = 0; }
+        i.shoot = is_mouse_button_pressed(MouseButton::Left) && self.view == V::Camera && self.g.view == V::Camera && self.st > 0.3;
         i
+    }
+    /// camera and binoculars from the seat, but only when the scooter or jeep stands still
+    fn in_car(&mut self) {
+        if self.g.drive.is_none() { return; }
+        self.stance = 0;
+        if self.view != crate::game::View::Walk && !self.g.parked() { self.view = crate::game::View::Walk; if self.toast.1 < 1.0 { self.toast = (self.tr("stopfirst").to_string(), 2.5); } }
     }
     /// walking and photographing with two thumbs
     fn fingers(&mut self, dt: f32) -> Input {
@@ -244,6 +253,7 @@ impl App {
                 3 => i.shoot = self.view == V::Camera && self.g.view == V::Camera && self.st > 0.3,
                 10..=13 => self.stance = if h == 13 && self.stance == 3 { 0 } else { h - 10 },
                 20 => i.enter = true,
+                21 => { i.jump = true; if self.stance != 3 { self.stance = 0; } }
                 25 | 26 => self.mute(h as usize - 25),
                 27 => i.bike = true,
                 30..=32 => { self.pick = h as usize - 30; self.au.play("click", 0.3); }
@@ -253,7 +263,7 @@ impl App {
             }
         }
         self.s.dial = self.g.dial;
-        if drive { self.view = V::Walk; self.stance = 0; }
+        if drive { self.in_car(); }
         i.view = self.view;
         i.crouch = self.stance == 1;
         i.flat = self.stance == 2;
@@ -278,7 +288,7 @@ impl App {
             self.real = Some(self.s.clone());
             self.test = true;
             self.s.coins = 99999;
-            self.s.open = [true; 3];
+            self.s.open = [true; crate::place::NP];
             self.s.lens.iter_mut().chain(self.s.bino.iter_mut()).for_each(|x| *x = true);
             self.s.cam = true;
             self.s.hint = HINTS;
@@ -308,6 +318,10 @@ impl App {
         let p = |k: KeyCode| is_key_pressed(k);
         if p(KeyCode::T) { self.g.fast = !self.g.fast; self.g.bike = false; if !self.g.fast { self.g.fill(); } self.au.play("click", 0.5); }
         for (i, k) in [KeyCode::F1, KeyCode::F2, KeyCode::F3].into_iter().enumerate() { if p(k) && i != self.g.place.kind { self.load = Some(i); } }
+        // [ and ] = the place before, the next place
+        let n = crate::place::NP;
+        if p(KeyCode::RightBracket) { self.load = Some((self.g.place.kind + 1) % n); }
+        if p(KeyCode::LeftBracket) { self.load = Some((self.g.place.kind + n - 1) % n); }
         let h = p(KeyCode::PageUp) as i32 - p(KeyCode::PageDown) as i32;
         if h != 0 { self.g.hour = (self.g.hour + h as f32).rem_euclid(24.0); self.g.fill(); }
         if p(KeyCode::Home) { self.g.month = (self.g.month + 1) % 12; self.g.fill(); }
@@ -635,7 +649,7 @@ impl App {
             let _ = sp;
         }
         if !touch && self.keys_t > 0.0 && self.toast.1 <= 0.0 && (self.s.hint >= HINTS || !help) {
-            let ks: &[&str] = match g.view { V::Walk if g.drive.is_some() => &["k_drive"], V::Walk => &["k_walk", "k_cam"], V::Bino => &["k_bino"], V::Camera => &["k_shoot"] };
+            let ks: &[&str] = match g.view { V::Walk if g.parked() => &["k_park", "k_drive"], V::Walk if g.drive.is_some() => &["k_drive"], V::Walk => &["k_walk", "k_cam"], V::Bino => &["k_bino"], V::Camera => &["k_shoot"] };
             let al = self.keys_t.min(1.0);
             let y0 = if g.view == V::Camera { 880.0 } else { 1034.0 - 42.0 * (ks.len() - 1) as f32 };
             // between the small map and the three figures; smaller letters in a narrow window
@@ -663,8 +677,8 @@ impl App {
     fn top(&mut self, title: &str, icon: u8) {
         let w = self.ui.w();
         self.ui.veil(0.80);
-        if self.ui.pill(60.0, 48.0, 190.0, 76.0, &format!("   {}", self.tr("back")), CREAM, 32.0) || is_key_pressed(KeyCode::Escape) { self.au.play("click", 0.5); let f = self.from; self.go(f); }
-        self.ui.icon(11, 104.0, 86.0, 40.0);
+        if self.ui.pill(60.0, 48.0, 190.0, 76.0, &format!("     {}", self.tr("back")), CREAM, 30.0) || is_key_pressed(KeyCode::Escape) { self.au.play("click", 0.5); let f = self.from; self.go(f); }
+        self.ui.icon(11, 94.0, 86.0, 34.0);
         self.ui.icon(icon, 320.0, 86.0, 74.0);
         self.ui.text(title, 372.0, 106.0, 60.0, INK, true);
         let c = self.s.coins.to_string();
@@ -743,6 +757,8 @@ impl App {
         if out { self.keep(); crate::plat::quit(); return; }
         if let Some(i) = mu { self.mute(i); }
         if let Some(i) = lang { self.s.lang = i; self.au.play("click", 0.5); self.keep(); }
+        // snow lies at Kushiro from December to March
+        if self.g.place.kind == 7 { while !matches!(m.rem_euclid(12), 0 | 1 | 2 | 11) { m += (m - self.g.month as i32).signum().max(-1); if m == self.g.month as i32 { break; } } }
         if m != self.g.month as i32 { self.g.month = m.rem_euclid(12) as usize; self.g.fill(); self.au.play("click", 0.5); self.keep(); }
         if let Some(h) = hour { self.g.hour = h; self.g.fill(); self.au.play("bell", 0.5); self.keep(); }
         if let Some(s) = to { self.au.play("click", 0.5); self.from = self.scr; self.go(if s == Scr::Play && !pause { Scr::Brief } else { s }); if s == Scr::Play { self.keys_t = self.keys_t.max(10.0); } }
@@ -892,12 +908,13 @@ impl App {
             next = self.intro_more(page);
             if !matches!(self.scr, Scr::Intro(_)) { return; }
         }
-        if next || (self.st > 0.4 && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))) || (self.bot.is_some() && self.st > [5.0, 4.5, 5.0, 5.0, 5.0, 4.0][page]) {
+        if next || (self.st > 0.4 && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))) || (self.bot.is_some() && self.st > [5.0, 4.5, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0][page]) {
             self.au.play("click", 0.5);
-            self.go(if page < 5 { Scr::Intro(page + 1) } else { Scr::Brief });
+            self.go(if page < 7 { Scr::Intro(page + 1) } else { Scr::Brief });
         }
     }
     fn quiz(&mut self) {
+        let real = self.res.as_ref().map(|r| r.shot.sp).and_then(|i| self.photo(i));
         let Some(r) = &self.res else { self.go(Scr::Play); return };
         let (w, l) = (self.ui.w(), self.s.lang);
         self.ui.veil(0.55);
@@ -906,7 +923,16 @@ impl App {
         let (pw, ph) = (900.0, 600.0);
         let x0 = (w - pw - 60.0 - 720.0) * 0.5;
         ui.card(x0 - 18.0, 132.0, pw + 36.0, ph + 210.0, 44.0, CREAM);
-        ui.picture(&r.pic, x0, 150.0, pw, ph, CREAM);
+        // your picture and the real photo of this species side by side
+        let (hw, hh) = (if real.is_some() { 443.0 } else { pw }, if real.is_some() { 512.0 } else { ph });
+        ui.picture(&r.pic, x0, 150.0, hw, hh, CREAM);
+        if let Some(q) = &real {
+            ui.picture(q, x0 + hw + 14.0, 150.0, hw, hh, CREAM);
+            ui.text(t(l, "yourphoto"), x0 + 10.0, 694.0, 29.0, INK, true);
+            ui.text(t(l, "realphoto2"), x0 + hw + 24.0, 694.0, 29.0, INK, true);
+            let z = (22.0 * (hw - 20.0) / ui.width(s.credit, 22.0, false)).min(22.0);
+            ui.text(s.credit, x0 + hw + 24.0, 724.0, z, SOFT, false);
+        }
         for i in 0..3 {
             let pop = ((self.st - 0.25 - i as f32 * 0.22) * 5.0).clamp(0.0, 1.0);
             let on = i < r.shot.stars as usize;
@@ -1015,10 +1041,10 @@ impl App {
         y = fact(y, "habitat", &hn.join(", "), 2);
         y = fact(y, "home", s.find[l], 3);
         y = fact(y, "eats", lf.eats[l], 2);
-        let pl = if s.month[self.g.place.kind].iter().any(|v| *v > 0.0) { self.g.place.kind } else { (0..3).find(|k_| s.month[*k_].iter().any(|v| *v > 0.0)).unwrap_or(0) };
+        let pl = if s.month[self.g.place.kind].iter().any(|v| *v > 0.0) { self.g.place.kind } else { (0..crate::place::NP).find(|k_| s.month[*k_].iter().any(|v| *v > 0.0)).unwrap_or(0) };
         y = fact(y, "months", s.when[pl][l], 3);
         y = fact(y, "hours", s.hourt[l], 2);
-        let plc: Vec<&str> = (0..3).filter(|k_| s.month[*k_].iter().any(|v| *v > 0.0)).map(|k_| t(l, ["p0", "p1", "p2"][k_])).collect();
+        let plc: Vec<&str> = (0..crate::place::NP).filter(|k_| s.month[*k_].iter().any(|v| *v > 0.0)).map(|k_| t(l, &format!("c{k_}"))).collect();
         y = fact(y, "places", &plc.join(", "), 2);
         y = fact(y, "status", s.iucn[l], 1);
         let kn = if s.fact[l].is_empty() { lf.know[l] } else { s.fact[l] };
@@ -1056,7 +1082,9 @@ impl App {
             if let Some(p) = &pic { let bg = if known { CREAM } else { Color::new(0.93, 0.94, 0.88, 1.0) }; ui.picture(p, x + 10.0, y + 10.0, gw - 20.0, 136.0, bg); if !known { ui.rr(x + 10.0, y + 10.0, gw - 20.0, 136.0, 24.0, a(bg, 0.45)); } for s in 0..3 { ui.i_star(x + gw * 0.5 + (s as f32 - 1.0) * 38.0, y + 166.0, 34.0, if s < self.s.seen[i].1 { SUN } else { a(INK, 0.12) }); } }
             else { ui.i_feather(x + gw * 0.5, y + 86.0, 92.0, a(INK, 0.20)); ui.mid("?", x + gw * 0.5 + 34.0, y + 150.0, 44.0, a(INK, 0.35), true); }
             let n = SPECIES[i].name[l];
-            let fs = 24.0;
+            let half = n.char_indices().filter(|c| c.1 == ' ').min_by_key(|c| (c.0 as i32 - n.len() as i32 / 2).abs()).map_or(n.len(), |c| c.0);
+            let long = ui.width(&n[..half], 24.0, true).max(ui.width(n[half..].trim(), 24.0, true));
+            let fs = if ui.width(n, 24.0, true) < gw - 16.0 { 24.0 } else { (24.0 * (gw - 16.0) / long).min(24.0) };
             if ui.width(n, fs, true) < gw - 16.0 { ui.mid(n, x + gw * 0.5, y + 222.0, fs, if known { INK } else { SOFT }, true); } else {
                 let k_ = n.char_indices().filter(|c| c.1 == ' ').min_by_key(|c| (c.0 as i32 - n.len() as i32 / 2).abs()).map_or(n.len(), |c| c.0);
                 ui.mid(&n[..k_], x + gw * 0.5, y + 214.0, fs, if known { INK } else { SOFT }, true);
@@ -1112,30 +1140,35 @@ impl App {
         let title = self.tr("places");
         self.top(title, 3);
         if self.scr != Scr::Places { return; }
-        let gw = (w - 120.0 - 60.0) / 3.0;
+        let (gw, gh) = ((w - 120.0 - 48.0) / 3.0, 284.0);
         let mut act = None;
-        for i in 0..3 {
-            let x = 60.0 + i as f32 * (gw + 30.0);
+        for i in 0..crate::place::NP {
+            let (x, y) = (60.0 + (i % 3) as f32 * (gw + 24.0), 158.0 + (i / 3) as f32 * (gh + 18.0));
             let ui = &self.ui;
-            ui.card(x, 200.0, gw, 740.0, 44.0, CREAM);
-            if let Some(p) = self.thumbs.get(i) { ui.picture(p, x + 18.0, 218.0, gw - 36.0, (gw - 36.0) * 0.62, CREAM); }
-            let y = 218.0 + (gw - 36.0) * 0.62;
-            ui.text(t(l, &format!("p{i}")), x + 34.0, y + 62.0, 44.0, INK, true);
-            ui.i_pin(x + 46.0, y + 92.0, 28.0);
-            ui.text(t(l, &format!("c{i}")), x + 68.0, y + 102.0, 28.0, SOFT, false);
-            ui.para(t(l, &format!("d{i}")), x + 34.0, y + 148.0, gw - 68.0, 27.0, SOFT, false, 2);
+            let here = self.g.place.kind == i;
+            ui.card(x, y, gw, gh, 36.0, if here { Color::new(0.93, 0.98, 0.86, 1.0) } else { CREAM });
+            let pw = (gw * 0.42).min(250.0);
+            if let Some(p) = self.thumbs.get(i) { ui.picture(p, x + 14.0, y + 14.0, pw, gh - 28.0, CREAM); }
+            let (tx, tw) = (x + pw + 32.0, gw - pw - 50.0);
+            let name = t(l, &format!("p{i}"));
+            let z = (33.0 * tw / ui.width(name, 33.0, true)).min(33.0);
+            ui.text(name, tx, y + 48.0, z, INK, true);
+            ui.i_pin(tx + 10.0, y + 70.0, 24.0);
+            let c = t(l, &format!("c{i}"));
+            ui.text(c, tx + 28.0, y + 79.0, (24.0 * (tw - 28.0) / ui.width(c, 24.0, false)).min(24.0), SOFT, false);
+            ui.para(t(l, &format!("d{i}")), tx, y + 106.0, tw, 20.5, SOFT, false, 3);
             let all: Vec<usize> = (0..SPECIES.len()).filter(|s| SPECIES[*s].month[i].iter().any(|m| *m > 0.0)).collect();
             let f = all.iter().filter(|s| self.s.seen[**s].0 > 0).count();
-            let tx = format!("{f} / {} {}", all.len(), t(l, "species"));
-            ui.i_feather(x + 48.0, 830.0, 36.0, TURQ);
-            ui.text(&tx, x + 78.0, 840.0, 28.0, INK, true);
-            let (bx, bw) = (x + gw - 34.0 - 250.0, 250.0);
-            if self.g.place.kind == i { ui.mid(t(l, "here"), bx + bw * 0.5, 896.0, 28.0, LEAF, true); }
-            else if self.s.open[i] { if ui.pill(bx, 856.0, bw, 66.0, t(l, "travel"), SUN, 30.0) { act = Some((i, 0)); } }
+            ui.i_feather(tx + 12.0, y + 187.0, 28.0, TURQ);
+            ui.text(&format!("{f} / {} {}", all.len(), t(l, "species")), tx + 34.0, y + 196.0, 25.0, INK, true);
+            let (by, bh) = (y + gh - 74.0, 58.0);
+            if here { ui.text(t(l, "here"), tx, by + 38.0, 27.0, LEAF, true); }
+            else if self.s.open[i] { if ui.pill(tx, by, tw, bh, t(l, "travel"), SUN, 27.0) { act = Some((i, 0)); } }
             else {
-                if ui.pill(bx, 856.0, bw, 66.0, &format!("{}       {}", t(l, "ticket"), TICKET[i]), if self.s.coins >= TICKET[i] { SUN } else { Color::new(0.88, 0.89, 0.84, 1.0) }, 30.0) { act = Some((i, TICKET[i])); }
-                let tw = ui.width(&format!("{}       {}", t(l, "ticket"), TICKET[i]), 30.0, true);
-                ui.i_coin(bx + (bw - tw) * 0.5 + ui.width(t(l, "ticket"), 30.0, true) + 29.0, 889.0, 38.0);
+                let tk = format!("{}          {}", t(l, "ticket"), TICKET[i]);
+                if ui.pill(tx, by, tw, bh, &tk, if self.s.coins >= TICKET[i] { SUN } else { Color::new(0.88, 0.89, 0.84, 1.0) }, 27.0) { act = Some((i, TICKET[i])); }
+                let wd = ui.width(&tk, 27.0, true);
+                ui.i_coin(tx + (tw - wd) * 0.5 + ui.width(t(l, "ticket"), 27.0, true) + 29.0, by + 29.0, 34.0);
             }
         }
         if let Some((i, price)) = act {
@@ -1192,9 +1225,9 @@ impl App {
     fn stage(&mut self) -> (Cam, Vec<crate::render::Item>, Mat4) {
         let k_ = self.g.place.kind;
         let z = 44.0;
-        let (x, z) = match k_ { 0 => { let p = crate::land::trail("beach").p[24]; let q = p - crate::land::seaward(p.x, p.z) * 1.5; (q.x, q.z) } 1 => (24.0, z), _ => (crate::place::path_x(z) - 0.8, z) };
+        let (x, z) = match k_ { 0 => { let p = crate::land::trail("beach").p[24]; let q = p - crate::land::seaward(p.x, p.z) * 1.5; (q.x, q.z) } 1 => (24.0, z), 2 => (crate::place::path_x(z) - 0.8, z), _ => (crate::wild::tx(k_, z) - 0.8, z) };
         let bp = vec3(x, crate::place::height(k_, x, z) + 2.9, z);
-        let who = ["wtk", "btbe", "rtrogon"][k_];
+        let who = ["wtk", "btbe", "rtrogon", "iroller", "lroller", "quetzal", "puffin", "woodpecker", "paradise"][k_];
         let sp = SPECIES.iter().position(|s| s.id == who).unwrap();
         let turn = Mat4::from_rotation_y(-1.25);
         let off = turn.transform_vector3(vec3(3.1, 0.22, 1.25));
@@ -1304,7 +1337,7 @@ impl App {
         }
         if self.scr != Scr::Play && self.toast.1 > 0.0 && matches!(self.scr, Scr::Shop | Scr::Places) { let w = self.ui.w(); let tw = self.ui.width(&self.toast.0, 34.0, true) + 80.0; self.ui.card(w * 0.5 - tw * 0.5, 960.0, tw, 76.0, 36.0, SUN); self.ui.mid(&self.toast.0, w * 0.5, 1010.0, 34.0, INK, true); }
         let play = matches!(self.scr, Scr::Play | Scr::Quiz | Scr::Card(..));
-        let nat = if self.g.is_night() && kind != 1 { "nature3".to_string() } else { format!("nature{kind}") };
+        let nat = if self.g.is_night() && !matches!(kind, 1 | 6 | 7) { "nature3".to_string() } else { format!("nature{}", crate::audio::bed(kind)) };
         let quiet = self.g.view != crate::game::View::Walk || self.au.live.len() > 0;
         self.au.mood(kind, if self.scr == Scr::Title { None } else { Some(&nat) }, play && quiet, dt);
         self.au.tick(dt);
@@ -1326,7 +1359,14 @@ impl App {
         self.au.place(k_).await;
         let hour = if self.g.is_night() { 6.2 } else { self.g.hour };
         let seed = self.g.rng.u();
-        self.g = Game::new(p, seed, hour, self.g.month);
+        // some birds are only there in one season: travel when they are there
+        let many = |m: usize| SPECIES.iter().filter(|s| s.month[k_][m % 12] > 0.0).count();
+        let best = (0..12).map(many).max().unwrap();
+        let mut month = self.g.month;
+        // the land at Kushiro is drawn in winter
+        if k_ == 7 && !matches!(month, 0 | 1 | 2 | 11) { month = 0; self.toast = (format!("{} {}", self.tr("season"), t(self.s.lang, "m1")), 6.0); }
+        else if many(month) * 3 < best * 2 { month = (0..12).map(|d| (self.g.month + d) % 12).find(|m| many(*m) == best).unwrap(); self.toast = (format!("{} {}", self.tr("season"), t(self.s.lang, &format!("m{}", month + 1))), 6.0); }
+        self.g = Game::new(p, seed, hour, month);
         self.g.dial = self.s.dial;
         self.gear();
         self.props();
@@ -1392,7 +1432,7 @@ async fn speed_test(a: &mut App) {
     let mut out = String::new();
     let start = Save { lang: a.s.lang, ..Save::new() };
     a.s = start;
-    for k_ in 0..3 {
+    for k_ in 0..crate::place::NP {
         if k_ > 0 { a.travel(k_).await; }
         a.go(Scr::Play);
         a.bot = Some(Bot::new(3));
@@ -1450,10 +1490,10 @@ async fn story_test(a: &mut App) {
                 // one honest photo of a bird that is really there
                 a.g.dial = Dial { manual: matches!(m.what, Goal::Manual(_) | Goal::Flight(_)), sh: 5, ap: 3, iso: 2 };
                 a.g.hour = if matches!(m.what, Goal::One(l) if l[0] == "loris") { 21.0 } else if matches!(m.what, Goal::Flight(_)) { 10.0 } else { 6.6 };
-                a.g.month = 0;
+                a.g.month = if a.g.place.kind == 6 { 4 } else { 0 };
                 a.g.fill();
                 let l: Vec<usize> = (0..a.g.birds.len()).filter(|i| { let b = &a.g.birds[*i]; let h = a.g.place.perches[b.perch].hab; match m.what { Goal::In(q, _) => q.contains(&h) && !a.s.mgot.contains(&b.sp), Goal::One(q) => q.contains(&SPECIES[b.sp].id), Goal::Flight(_) => SPECIES[b.sp].per[0] == "soar", Goal::Book(_) => a.s.seen[b.sp].0 == 0, _ => !a.s.mgot.contains(&b.sp) } }).collect();
-                if l.is_empty() { if let Goal::Book(_) = m.what { for s in &mut a.s.seen { s.0 = s.0.max(1); } a.mission_photo(0, 3); if a.done.is_some() { a.done = None; continue; } let k = (a.g.place.kind + 1) % 3; if steps % 6 == 0 { a.s.open = [true; 3]; a.travel(k).await; a.scr = Scr::Play; } a.g.hour = [6.6, 21.0, 11.0][steps % 3]; a.g.month = steps % 12; a.g.fill(); if let Some(b) = a.g.birds.iter().position(|b| a.s.seen[b.sp].0 == 0) { let sp = a.g.birds[b].sp; a.s.seen[sp].0 = 1; } if a.s.found() >= 24 { a.mission_photo(0, 3); } } continue; }
+                if l.is_empty() { if let Goal::Book(_) = m.what { for s in &mut a.s.seen { s.0 = s.0.max(1); } a.mission_photo(0, 3); if a.done.is_some() { a.done = None; continue; } let k = (a.g.place.kind + 1) % crate::place::NP; if steps % 6 == 0 { a.s.open = [true; crate::place::NP]; a.travel(k).await; a.scr = Scr::Play; } a.g.hour = [6.6, 21.0, 11.0][steps % 3]; a.g.month = steps % 12; a.g.fill(); if let Some(b) = a.g.birds.iter().position(|b| a.s.seen[b.sp].0 == 0) { let sp = a.g.birds[b].sp; a.s.seen[sp].0 = 1; } if a.s.found() >= 24 { a.mission_photo(0, 3); } } continue; }
                 let i = l[0];
                 let sp = a.g.birds[i].sp;
                 let fly = !matches!(a.g.birds[i].state, State::Sit);
@@ -1491,7 +1531,7 @@ async fn test_pictures(a: &mut App, list: &str) {
         a.g.fill();
         a.s.tips = 255;
         a.toast.1 = 0.0;
-        if get("found").is_some() { for i in 0..SPECIES.len() { if i % 3 != 2 { a.s.seen[i] = (2, (i % 3) as u8 + 1); } } a.s.coins = 187; a.s.open = [true, true, false]; }
+        if get("found").is_some() { for i in 0..SPECIES.len() { if i % 3 != 2 { a.s.seen[i] = (2, (i % 3) as u8 + 1); } } a.s.coins = 187; a.s.open = std::array::from_fn(|i| i < 5); }
         if let Some(v) = get("z") { let z: f32 = v.parse().unwrap(); let q = *a.g.place.path.iter().min_by(|x, y| (x.z - z).abs().total_cmp(&(y.z - z).abs())).unwrap(); let q = if let Some(x) = get("x") { vec3(x.parse().unwrap(), 0.0, z) } else { q }; a.g.pos = vec3(q.x, a.g.floor(q.x, q.z), q.z); }
         if let Some(v) = get("yaw") { a.g.yaw = v.parse::<f32>().unwrap().to_radians(); a.g.body_yaw = a.g.yaw; }
         if let Some(v) = get("pitch") { a.g.pitch = v.parse::<f32>().unwrap().to_radians(); }
@@ -1512,12 +1552,12 @@ async fn test_pictures(a: &mut App, list: &str) {
                 a.g.fill();
                 let mut b = a.g.birds.remove(0);
                 a.g.birds.retain(|o| o.pos.distance(pos) > 2.0);
-                b.sp = sp; b.perch = q; b.pos = pos; b.state = State::Sit; b.yaw = Game::yaw_to(open) + 0.8; b.head = -0.2; b.alarm = 0.0;
+                b.sp = sp; b.perch = q; b.pos = a.g.seat(sp, q); b.state = State::Sit; b.yaw = Game::yaw_to(open) + 0.8; b.head = -0.2; b.alarm = 0.0;
                 a.g.birds.insert(0, b);
                 a.g.settle(0);
                 if sp_of("eagle") == sp { a.g.birds[0].state = State::Soar { a: 1.0 }; a.g.birds[0].yaw = 2.2; }
                 let want = (SPECIES[sp].cm / 100.0 / (0.34 * 0.08)).clamp(3.0, 24.0);
-                let from = a.g.place.path.iter().copied().filter(|e| a.g.place.clear(*e + Vec3::Y * 1.0, pos + Vec3::Y * 0.1)).min_by(|x, y| (x.distance(pos) - want).abs().total_cmp(&(y.distance(pos) - want).abs())).unwrap_or(pos + open * 6.0);
+                let from = a.g.place.path.iter().copied().chain(crate::land::ways(a.g.place.kind).iter().filter(|_| a.g.place.kind > 2).flat_map(|w| w.p.iter().copied())).filter(|e| a.g.place.clear(*e + Vec3::Y * 1.0, pos + Vec3::Y * 0.1)).min_by(|x, y| (x.distance(pos) - want).abs().total_cmp(&(y.distance(pos) - want).abs())).unwrap_or(pos + open * 6.0);
                 a.g.pos = vec3(from.x, a.g.floor(from.x, from.z), from.z);
                 a.g.crouch = 1.0;
                 a.view = crate::game::View::Camera;
@@ -1539,13 +1579,13 @@ async fn test_pictures(a: &mut App, list: &str) {
         a.g.drive = get("drive").map(|v| v.parse().unwrap());
         if let Some(v) = get("dial") { let q: Vec<usize> = v.split(':').map(|x| x.parse().unwrap()).collect(); a.s.cam = true; a.g.dial = Dial { manual: true, sh: q[0], ap: q[1], iso: q[2] }; }
         if get("spot").is_some() { for b in &mut a.g.birds { b.spotted = 99.0; } }
-        if let Some(i) = a.g.drive { let p = a.g.pos; a.g.cars[i].pos = p; a.g.cars[i].yaw = a.g.body_yaw; a.g.speed = 11.0; }
+        if let Some(i) = a.g.drive { let p = a.g.pos; a.g.cars[i].pos = p; a.g.cars[i].yaw = a.g.body_yaw; if get("parked").is_none() { a.g.speed = 11.0; a.g.cars[i].speed = 11.0; } }
         a.res = None;
         a.played = true;
         a.scr = match get("scr").unwrap_or("play") {
             "title" => { a.played = false; Scr::Title }
             "pause" => Scr::Pause, "lang" => { a.played = false; Scr::Lang } "name" => { a.played = false; a.s.name = "Mai".into(); Scr::Name }
-            "look" => Scr::Look, "i0" => { a.played = false; Scr::Intro(0) } "i1" => { a.played = false; Scr::Intro(1) } "i2" => { a.played = false; Scr::Intro(2) } "i3" => { a.played = false; Scr::Intro(3) } "i4" => { a.played = false; Scr::Intro(4) } "i5" => { a.played = false; Scr::Intro(5) } "map" => Scr::Map, "missions" => Scr::Missions, "mission" => Scr::Mission, "school" => { let v: Vec<usize> = get("less").unwrap_or("9:0").split(':').map(|q| q.parse().unwrap()).collect(); a.less = (v[0], v[1], v.get(2).copied(), 0); Scr::School } "brief" => Scr::Brief, "book" => Scr::Book, "shop" => Scr::Shop, "places" => Scr::Places, "settings" => Scr::Settings,
+            "look" => Scr::Look, "i0" => { a.played = false; Scr::Intro(0) } "i1" => { a.played = false; Scr::Intro(1) } "i2" => { a.played = false; Scr::Intro(2) } "i3" => { a.played = false; Scr::Intro(3) } "i4" => { a.played = false; Scr::Intro(4) } "i5" => { a.played = false; Scr::Intro(5) } "i6" => { a.played = false; Scr::Intro(6) } "i7" => { a.played = false; Scr::Intro(7) } "map" => Scr::Map, "missions" => Scr::Missions, "mission" => Scr::Mission, "school" => { let v: Vec<usize> = get("less").unwrap_or("9:0").split(':').map(|q| q.parse().unwrap()).collect(); a.less = (v[0], v[1], v.get(2).copied(), 0); Scr::School } "brief" => Scr::Brief, "book" => Scr::Book, "shop" => Scr::Shop, "places" => Scr::Places, "settings" => Scr::Settings,
             
             "card" => Scr::Card(sp_of(get("sp").unwrap()), get("after").is_some()), _ => Scr::Play,
         };
@@ -1553,7 +1593,7 @@ async fn test_pictures(a: &mut App, list: &str) {
         a.keys_t = if get("keys").is_some() { 9.0 } else { 0.0 };
         a.t = 2.0;
         a.g.t = 4.0;
-        if let Some(v) = get("view") { if v == "bino" { a.view = crate::game::View::Bino; a.g.view = a.view; } }
+        if let Some(v) = get("view") { if v == "cam" { a.view = crate::game::View::Camera; a.g.view = a.view; } if v == "bino" { a.view = crate::game::View::Bino; a.g.view = a.view; } }
         // draw without moving time
         a.gps.1 = -1.0;
         a.stance = get("stance").map_or(0, |v| v.parse().unwrap());

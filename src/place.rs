@@ -1,4 +1,4 @@
-//! The three places. Son Tra is the real map of the mountain, ten times smaller; the other two are hand-made, 600 x 900 m, with the true habitats: see land.rs and hab.rs.
+//! The places. 3 to 8 are in wild.rs. Son Tra is the real map of the mountain, ten times smaller; the other two are hand-made, 600 x 900 m, with the true habitats: see land.rs and hab.rs.
 //! 0 Son Tra forest road, 1 Da Nang beach and river, 2 Bach Ma mountain forest.
 use crate::hab::Hab;
 pub use crate::land::*;
@@ -6,6 +6,8 @@ use crate::mesh::*;
 use crate::world::*;
 use macroquad::math::*;
 
+/// how many places there are
+pub const NP: usize = 9;
 /// half width from west to east, half length from south to north
 pub fn sx(kind: usize) -> f32 { if kind == 0 { 720.0 } else { 300.0 } }
 pub fn sz(kind: usize) -> f32 { if kind == 0 { 360.0 } else { 450.0 } }
@@ -42,12 +44,12 @@ pub struct Place {
     grid_s: Vec<Vec<u32>>,
 }
 
-fn cell(x: f32, z: f32) -> usize {
+pub fn cell(x: f32, z: f32) -> usize {
     let i = |v: f32, h: f32, n: usize| (((v + h) / CELL) as i32).clamp(0, n as i32 - 1) as usize;
     i(z, GZ, NZ) * NC + i(x, GX, NC)
 }
 
-struct Build { big: Vec<Mesh>, small: Vec<Mesh>, solid: Vec<(Vec3, f32, f32)>, perches: Vec<Perch>, far: Mesh, r: Rng }
+pub struct Build { pub big: Vec<Mesh>, pub small: Vec<Mesh>, pub solid: Vec<(Vec3, f32, f32)>, pub perches: Vec<Perch>, pub far: Mesh, pub r: Rng }
 
 impl Build {
     fn count(&self, w: &str) { if std::env::var("COUNT").is_ok() { println!("{:>9} triangles before {w}", self.big.iter().chain(&self.small).map(|m| m.v.len() / 3).sum::<usize>()); } }
@@ -55,10 +57,10 @@ impl Build {
         let v = |y: f32| (0..NC * NZ).map(|_| { let mut m = Mesh::new(); m.vary = y; m }).collect::<Vec<_>>();
         Build { big: v(0.05), small: v(0.05), solid: vec![], perches: vec![], far: Mesh::new(), r: Rng(seed) }
     }
-    fn b(&mut self, p: Vec3) -> (&mut Mesh, &mut Rng) { (&mut self.big[cell(p.x, p.z)], &mut self.r) }
-    fn s(&mut self, p: Vec3) -> (&mut Mesh, &mut Rng) { (&mut self.small[cell(p.x, p.z)], &mut self.r) }
-    fn perch(&mut self, kind: &'static str, pos: Vec3, open: Vec3) { self.perches.push(Perch { kind, pos, open, along: Vec3::ZERO, hab: Hab::Sky }); }
-    fn ground(&mut self, kind: usize, col: &dyn Fn(Vec3, Vec3) -> C3) {
+    pub fn b(&mut self, p: Vec3) -> (&mut Mesh, &mut Rng) { (&mut self.big[cell(p.x, p.z)], &mut self.r) }
+    pub fn s(&mut self, p: Vec3) -> (&mut Mesh, &mut Rng) { (&mut self.small[cell(p.x, p.z)], &mut self.r) }
+    pub fn perch(&mut self, kind: &'static str, pos: Vec3, open: Vec3) { self.perches.push(Perch { kind, pos, open, along: Vec3::ZERO, hab: Hab::Sky }); }
+    pub fn ground(&mut self, kind: usize, col: &dyn Fn(Vec3, Vec3) -> C3) {
         let c = 2.0;
         let (hx, hz) = (sx(kind), sz(kind));
         let n = (hx * 2.0 / c) as i32;
@@ -67,7 +69,7 @@ impl Build {
                 let (x0, z0) = (-hx + ix as f32 * c, -hz + iz as f32 * c);
                 let p = |x: f32, z: f32| vec3(x, height(kind, x, z), z);
                 let (a, b, e, d) = (p(x0, z0), p(x0 + c, z0), p(x0 + c, z0 + c), p(x0, z0 + c));
-                if a.y.max(b.y).max(e.y).max(d.y) < -1.15 && kind != 2 { continue; }
+                if a.y.max(b.y).max(e.y).max(d.y) < -1.15 && water(kind) > -1.0 { continue; }
                 let m = &mut self.big[cell(x0 + 1.0, z0 + 1.0)];
                 for [u, v, w] in if (ix + iz) % 2 == 0 { [[a, e, b], [a, d, e]] } else { [[a, d, b], [b, d, e]] } {
                     m.tri(u, v, w, col((u + v + w) / 3.0, (v - u).cross(w - u).normalize()));
@@ -76,7 +78,7 @@ impl Build {
         }
     }
     /// bird seat on a twig that sticks out of a crown towards the path
-    fn twig(&mut self, kind: &'static str, c: Vec3, r: Vec3, open: Vec3, up: f32) {
+    pub fn twig(&mut self, kind: &'static str, c: Vec3, r: Vec3, open: Vec3, up: f32) {
         let d = (open + Vec3::Y * up).normalize();
         let k = 1.0 / (d / r).length();
         let a = c + d * k * 0.85;
@@ -113,7 +115,7 @@ fn by_road(l: &[&[Vec3]]) -> (f32, impl Fn(f32) -> (Vec3, Vec3) + use<>) {
 pub const PATH_W: f32 = 1.2;
 pub fn path_x(z: f32) -> f32 { 15.0 * (z * 0.022).sin() + 6.0 * (z * 0.061 + 2.0).sin() }
 pub fn path_y(z: f32) -> f32 { 40.0 + 0.045 * z + 3.0 * (z * 0.021).sin() }
-pub fn water(kind: usize) -> f32 { if kind == 2 { -99.0 } else { 0.0 } }
+pub fn water(kind: usize) -> f32 { if kind == 2 || kind == 5 { -99.0 } else { 0.0 } }
 
 impl Place {
     fn near<'a>(g: &'a [Vec<u32>], a: Vec3, b: Vec3) -> impl Iterator<Item = u32> + 'a {
@@ -210,8 +212,8 @@ impl Place {
     }
 
     pub fn build(kind: usize) -> Place {
-        let mut b = Build::new([20261229, 777123, 90210][kind]);
-        let (mut path, start) = match kind { 0 => son_tra(&mut b), 1 => beach(&mut b), _ => bach_ma(&mut b) };
+        let mut b = Build::new([20261229, 777123, 90210, 31, 47, 53, 61, 71, 83][kind]);
+        let (mut path, start) = match kind { 0 => son_tra(&mut b), 1 => beach(&mut b), 2 => bach_ma(&mut b), _ => crate::wild::build(&mut b, kind) };
         for w in ways(kind) { path.extend(w.p.iter().step_by(2)); if w.p.len() % 2 == 0 { path.push(*w.p.last().unwrap()); } }
         let mut crowns = vec![];
         let mut chunks = vec![];
@@ -253,7 +255,7 @@ fn put(g: &mut [Vec<u32>], c: Vec3, r: f32, i: u32) {
 
 const FLOWERS: [C3; 4] = [[0.98, 0.36, 0.45], [1.0, 0.80, 0.25], [0.99, 0.97, 0.95], [0.93, 0.30, 0.20]];
 
-fn water_sheet(m: &mut Mesh, x0: f32, x1: f32, z0: f32, z1: f32, y: f32, c: f32, wave: f32, col: &dyn Fn(f32, f32) -> C3) {
+pub fn water_sheet(m: &mut Mesh, x0: f32, x1: f32, z0: f32, z1: f32, y: f32, c: f32, wave: f32, col: &dyn Fn(f32, f32) -> C3) {
     m.wind = wave;
     m.vary = 0.035;
     let (nx, nz) = (((x1 - x0) / c) as i32, ((z1 - z0) / c) as i32);
@@ -731,7 +733,7 @@ fn school(b: &mut Build) {
 const CREAM_: C3 = [0.98, 0.95, 0.88];
 
 /// level direction from a point to the nearest side trail
-fn to_way(kind: usize, p: Vec3) -> Vec3 {
+pub fn to_way(kind: usize, p: Vec3) -> Vec3 {
     let q = ways(kind).iter().flat_map(|w| w.p.iter()).min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p))).unwrap();
     vec3(q.x - p.x, 0.0, q.z - p.z).normalize_or_zero()
 }
@@ -777,6 +779,7 @@ fn trails(b: &mut Build, kind: usize) {
                 if kind == 0 && (road_d(o.x, o.z) < ROAD_W + 1.0 || stream_d(o.x, o.z) < 1.4 || yard(o.x, o.z) > 0.2) || kind == 2 && (o.x - path_x(o.z)).abs() < PATH_W + 0.4 || kind == 1 && (o.x > -2.0 && o.x < 34.0 || o.x < -68.0) { continue; }
                 let k = b.r.f();
                 match hh {
+                Hab::Grass | Hab::Cliff | Hab::Lake => {}
                     Hab::Sand => { if o.y > 1.4 && k < 0.5 { let (m, r) = b.s(o); let z = r.r(0.25, 0.5); tuft(m, r, o, z, [0.70, 0.80, 0.42]); } }
                     Hab::Rocks => { if kind == 2 && k < 0.6 { let (m, r) = b.s(o); let z = r.r(0.2, 0.45); tuft(m, r, o, z, [0.66, 0.74, 0.36]); } }
                     Hab::Wet => { let (m, r) = b.s(o); let z = r.r(0.7, 1.5) * if far < 0.4 { 0.5 } else { 1.0 }; tuft(m, r, o, z, [0.62, 0.74, 0.36]); if k < 0.5 { tuft(m, r, o + vec3(0.3, 0.0, 0.2), z * 0.9, [0.70, 0.72, 0.38]); } }
@@ -818,6 +821,7 @@ fn trails(b: &mut Build, kind: usize) {
             };
             let dead = |b: &mut Build, o: Vec3, h: f32| { let (m, _) = b.b(o); let e = snag(m, o, h, open * 0.9 + vec3(0.0, 0.0, 0.3)); b.solid.push((o, 0.12, h)); b.perch("snag", e, open); };
             match hh {
+                Hab::Grass | Hab::Cliff | Hab::Lake => {}
                 Hab::Sand => {
                     // the wet line of the beach, seawards of the trail
                     let mut o = p;
@@ -922,7 +926,7 @@ fn limb(b: &mut Build, p: Vec3, open: Vec3, i: i32) {
 }
 
 /// highest surface of a mesh above the point
-fn top_of(m: &Mesh, x: f32, z: f32) -> Option<f32> {
+pub fn top_of(m: &Mesh, x: f32, z: f32) -> Option<f32> {
     let mut best = None;
     for t in m.v.chunks(3) {
         let (a, b, c) = (Vec3::from(t[0].p), Vec3::from(t[1].p), Vec3::from(t[2].p));

@@ -1,4 +1,5 @@
-# Tests the game and builds it for Windows, Mac and Linux. For a version tag, Mac and Linux files are added to the release.
+# Tests the game and builds it for Windows, Mac, Linux, Android and iPhone. For a version tag, the Mac, Linux and iPhone files are added to the release.
+# The Windows and Android files of a release are made and signed on the author's side.
 name: build
 on:
   push:
@@ -16,7 +17,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo build --release
       - run: ./target/release/grand_bird_find rounds 4 | tail -1 | tee r.txt && grep -q "nobird 0 falls 0 wrong 0" r.txt && echo "PASS computer player"
-      - run: ./target/release/grand_bird_find checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 3 && echo "PASS roads"
+      - run: ./target/release/grand_bird_find checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 9 && echo "PASS roads"
   windows:
     runs-on: ubuntu-latest
     steps:
@@ -84,3 +85,55 @@ jobs:
         with: { name: mac, path: "out/*.zip" }
       - if: startsWith(github.ref, 'refs/tags/')
         run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Find-Mac.zip --clobber
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown && ./web/app.sh /tmp/www
+      - name: the app, signed with a key for this test only
+        run: |
+          B=$(ls -d $ANDROID_HOME/build-tools/3* | sort -V | tail -1); P=$(ls -d $ANDROID_HOME/platforms/android-3[4-9]* | sort -V | head -1); echo "$B $P"
+          echo testtest > /tmp/pw; keytool -genkeypair -keystore /tmp/t.jks -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=test -storepass testtest
+          PATH="$B:$PATH" WWW=/tmp/www ANDROID_JAR=$P/android.jar D8_JAR=$B/lib/d8.jar KEYSTORE=/tmp/t.jks KEY_ALIAS=t KEY_PASS_FILE=/tmp/pw ./android/build.sh
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: bash android/test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-android, path: shots, if-no-files-found: ignore }
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: newest Xcode
+        run: X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version
+      - run: rustup target add wasm32-unknown-unknown && EXT=mp3 ./web/app.sh ios/www && (command -v xcodegen || brew install xcodegen) && cd ios && xcodegen generate
+      - name: the app, not signed
+        run: |
+          cd ios && xcodebuild -project GrandBirdFind.xcodeproj -scheme GrandBirdFind -configuration Release -destination 'generic/platform=iOS' -archivePath /tmp/a.xcarchive CODE_SIGNING_ALLOWED=NO archive | tail -20
+          mkdir -p ../out/Payload && cp -R /tmp/a.xcarchive/Products/Applications/GrandBirdFind.app ../out/Payload/ && cd ../out && zip -qry Grand-Bird-Find-iPhone-unsigned.ipa Payload && ls -la . Payload/GrandBirdFind.app Payload/GrandBirdFind.app/www && test -s Payload/GrandBirdFind.app/www/grand-bird-find.bin && echo "PASS ipa"
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload "$GITHUB_REF_NAME" out/Grand-Bird-Find-iPhone-unsigned.ipa --clobber
+      - name: play it in the simulator
+        continue-on-error: true
+        run: |
+          mkdir -p shots /tmp/play; cd ios
+          for want in "iPhone 1[678]" "iPad Pro"; do
+            D=$(xcrun simctl list devices available | grep -E "$want" | head -1 | grep -oE '[0-9A-F-]{36}'); [ -z "$D" ] && continue
+            xcrun simctl boot $D || true; xcrun simctl bootstatus $D -b > /dev/null
+            xcodebuild test -project GrandBirdFind.xcodeproj -scheme GrandBirdFind -destination "id=$D" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO | grep -E "Test|error|failed|passed" | tail -12
+            xcrun simctl shutdown $D || true
+          done
+          for f in /tmp/play/*.png; do sips -Z 1100 -s format jpeg "$f" --out ../shots/$(basename "$f" .png).jpg > /dev/null; done; ls ../shots && echo "PASS simulator"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-ios, path: shots, if-no-files-found: ignore }

@@ -18,7 +18,9 @@ pub struct Tail { pub len: f32, pub w: f32, pub n: i32, pub grad: f32, pub sprea
 #[derive(Clone, Copy)]
 pub struct Eye { pub size: f32, pub iris: C3, pub ring: C3, pub ring_r: f32 }
 #[derive(Clone, Copy, PartialEq)]
-pub enum Extra { None, Rackets, Streamers }
+pub enum Extra { None, Rackets, Streamers, /// two very long feathers: length, width, colour, colour of the tip
+    Long(f32, f32, C3, C3), /// bare wires with small flags: colour
+    Flags(C3), Crown, Casque, Wattles }
 #[derive(Clone, Copy)]
 pub struct Spec {
     pub cm: f32, pub ang: f32, pub fat: f32, pub leg: f32, pub leg_c: C3, pub head: f32, pub neck: f32,
@@ -27,17 +29,21 @@ pub struct Spec {
     /// feathers of the crest: how many, length, tilt back (0 up .. 1 back), colour
     pub crest: (i32, f32, f32, C3),
     pub extra: Extra,
+    /// thickness of the neck and of the legs, where the eye sits, colours of the neck (0 at the head .. 1 at the body)
+    pub nw: f32, pub lw: f32, pub eye_at: Vec3, pub ncol: Option<fn(f32, f32, f32) -> C3>,
+    /// colours along the bill (0 .. 1, upper half) and the depth of a bag under it
+    pub pat: Option<fn(f32, bool) -> C3>, pub pouch: f32,
 }
 
 pub const BIRDS: [&str; 19] = ["wtk", "bulbul", "magpie", "drongo", "crimson", "ornate", "malkoha", "treepie", "laugh", "shrike",
     "gwag", "brt", "ruby", "pond", "sandp", "eagle", "btbe", "rtrogon", "hbf"];
 
-fn even(_: f32) -> f32 { 1.0 }
-const BLK: C3 = [0.09, 0.09, 0.11];
+pub fn even(_: f32) -> f32 { 1.0 }
+pub const BLK: C3 = [0.09, 0.09, 0.11];
 const INK: C3 = [0.07, 0.10, 0.19];
-const WHT: C3 = [1.0, 0.985, 0.95];
-fn ed(c: C3, k: f32) -> (C3, C3) { (c, mulc(c, k)) }
-fn near(q: Vec3, x: f32, y: f32, z: f32, r: f32) -> bool { (q - vec3(x, y, z)).length() < r }
+pub const WHT: C3 = [1.0, 0.985, 0.95];
+pub fn ed(c: C3, k: f32) -> (C3, C3) { (c, mulc(c, k)) }
+pub fn near(q: Vec3, x: f32, y: f32, z: f32, r: f32) -> bool { (q - vec3(x, y, z)).length() < r }
 
 pub fn spec(id: &str) -> Spec {
     let dark_eye = Eye { size: 0.20, iris: [0.10, 0.06, 0.05], ring: [0.20, 0.14, 0.10], ring_r: 1.18 };
@@ -48,8 +54,9 @@ pub fn spec(id: &str) -> Spec {
         tail: Tail { len: 0.75, w: 0.11, n: 7, grad: 0.10, spread: 0.10, ang: 0.0, shape: even, col: |_, _, _| BLK },
         wing_ext: 0.12, span: 1.35,
         body: |_, _, _| BLK, hcol: |_| BLK, wing: |_, _, _| (BLK, BLK), fly: |_, _, _| BLK,
-        crest: (0, 0.0, 0.0, BLK), extra: Extra::None,
+        crest: (0, 0.0, 0.0, BLK), extra: Extra::None, nw: 1.0, lw: 1.0, eye_at: vec3(0.46, 0.20, 0.80), ncol: None, pat: None, pouch: 0.0,
     };
+    if let Some(s) = crate::world_birds::spec(id, &base) { return s; }
     match id {
         "bulbul" => Spec {
             cm: 19.0, ang: 46.0,
@@ -386,7 +393,7 @@ fn head(s: &Spec, hi: bool) -> Mesh {
         vec3(th.cos() * r.x, th.sin() * a.cos() * r.y, th.sin() * a.sin() * r.z)
     };
     h.blob(Vec3::ZERO, r * 0.985, if hi { 2 } else { 1 }, 0.0, 1, &|p, _| mulc(hc(p * r), 0.95));
-    let eye = |sd: f32| vec3(0.46, 0.20, 0.80 * sd).normalize() * r * 0.95;
+    let eye = |sd: f32| vec3(s.eye_at.x, s.eye_at.y, s.eye_at.z * sd).normalize() * r * 0.95;
     let er = s.eye.size * s.head;
     if hi {
         let skip = er * s.eye.ring_r.min(1.7) * 1.02;
@@ -418,10 +425,31 @@ fn head(s: &Spec, hi: bool) -> Mesh {
             let t = i as f32 / k as f32;
             let g = (1.0 - t.powf(1.6)).max(0.04);
             let hook = if sg > 0.0 { b.hook * smooth((t - 0.7) / 0.3) } else { 0.0 };
-            let y = -0.10 * r.y - b.curve * t * t - hook + sg * b.depth * 0.25 * g;
-            Ring { c: vec3(x0 + (len + r.x * 0.2) * t, y, 0.0), u: vec3(0.0, 0.0, b.width * 0.5 * g), v: vec3(0.0, b.depth * 0.30 * g, 0.0) }
+            let bag = if sg < 0.0 { s.pouch * (t.powf(0.8) * PI).sin().max(0.0) } else { 0.0 };
+            let y = -0.10 * r.y - b.curve * t * t - hook + sg * b.depth * 0.25 * g - bag * 0.5;
+            Ring { c: vec3(x0 + (len + r.x * 0.2) * t, y, 0.0), u: vec3(0.0, 0.0, b.width * 0.5 * g), v: vec3(0.0, b.depth * 0.30 * g + bag * 0.5, 0.0) }
         }).collect();
-        h.loft(&rs, if hi { 8 } else { 4 }, &|p, _| mixc(c, b.tip, smooth(((p.x - r.x) / b.len.max(0.01) - 0.72) / 0.2)));
+        h.loft(&rs, if hi { 8 } else { 4 }, &|p, _| { let t = (p.x - r.x) / b.len.max(0.01); if let Some(f) = s.pat { f(t.clamp(0.0, 1.0), sg > 0.0) } else { mixc(c, b.tip, smooth((t - 0.72) / 0.2)) } });
+    }
+    match s.extra {
+        Extra::Crown => for i in 0..if hi { 90 } else { 24 } {
+            // stiff golden feathers in all directions
+            let (a, e) = (hash2(i, 5) * TAU, 0.25 + 1.0 * hash2(i, 6));
+            let d = vec3(a.cos() * e.sin() - 0.45, e.cos() + 0.10, a.sin() * e.sin()).normalize();
+            h.prism(vec3(-0.35, 0.65, 0.0) * r, vec3(-0.35, 0.65, 0.0) * r + d * s.head * (1.5 + 0.5 * hash2(i, 8)), 0.013, 0.010, 3, mixc([0.93, 0.74, 0.30], [0.99, 0.88, 0.55], hash2(i, 7)), false);
+        },
+        Extra::Casque => {
+            let c: C3 = [0.52, 0.42, 0.30];
+            for k in 0..5 { let f = k as f32 / 4.0; let q = vec3(0.50 - 0.95 * f, 0.85 + 1.15 * (f * 2.4 + 0.4).sin(), 0.0) * r; h.blob(q, vec3(0.42, 0.85, 0.17) * s.head * (1.15 - 0.2 * f), 1, 0.05, 3, &|_, n| mulc(c, 0.8 + 0.25 * n.y.max(0.0))); }
+            for sd in [-1.0f32, 1.0] { let a = vec3(0.25, -0.75, 0.22 * sd) * r; h.prism(a, a + vec3(0.02, -s.head * 1.5, 0.03 * sd), s.head * 0.12, s.head * 0.20, 6, [0.86, 0.14, 0.16], true); h.blob(a + vec3(0.02, -s.head * 1.55, 0.03 * sd), vec3(0.18, 0.28, 0.15) * s.head, 1, 0.0, 2, &|_, _| [0.88, 0.18, 0.20]); }
+        }
+        Extra::Wattles => for (sd, l, x) in [(-1.0f32, 0.30f32, 0.95f32), (1.0, 0.34, 0.95), (0.0, 0.40, 1.15)] {
+            let a = vec3(x, -0.02, 0.32 * sd) * r;
+            let m = a + vec3(0.05, -l * 0.5, 0.03 * sd);
+            h.prism(a, m, 0.016, 0.012, 4, BLK, false);
+            h.prism(m, m + vec3(-0.01, -l * 0.5, 0.0), 0.012, 0.008, 4, BLK, false);
+        },
+        _ => {}
     }
     for sd in [-1.0f32, 1.0] {
         let e = eye(sd);
@@ -472,9 +500,9 @@ fn body(s: &Spec, fly: bool, hi: bool) -> (Mesh, Vec3, Vec3, Vec3) {
     if s.neck > 0.0 {
         let l = s.neck;
         let pts = if fly {
-            [[neck.x - 0.06, neck.y, s.fat * 0.62], [neck.x + l * 0.25, neck.y - 0.07, 0.15], [neck.x + l * 0.5, neck.y, 0.13]]
+            [[neck.x - 0.06, neck.y, s.fat * 0.62], [neck.x + l * 0.25, neck.y - 0.07, 0.15 * s.nw], [neck.x + l * if s.nw < 1.0 { 0.9 } else { 0.5 }, neck.y, 0.13 * s.nw]]
         } else {
-            [[neck.x - 0.08, neck.y - 0.04, s.fat * 0.70], [neck.x + l * 0.36, neck.y + l * 0.22, 0.165], [neck.x + l * 0.40, neck.y + l * 0.72, 0.130]]
+            [[neck.x - 0.08, neck.y - 0.04, s.fat * 0.70], [neck.x + l * 0.36 * if l > 0.6 { 0.6 } else { 1.0 }, neck.y + l * if l > 0.6 { 0.34 } else { 0.22 }, 0.165 * s.nw], [neck.x + l * 0.40 * if l > 0.6 { 0.62 } else { 1.0 }, neck.y + l * if l > 0.6 { 0.92 } else { 0.72 }, 0.130 * s.nw]]
         };
         let nat = |t: f32, a: f32| {
             let q: Vec<[f32; 4]> = pts.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect();
@@ -482,9 +510,9 @@ fn body(s: &Spec, fly: bool, hi: bool) -> (Mesh, Vec3, Vec3, Vec3) {
             let tn = vec2(e0[0] - e1[0], e0[1] - e1[1]).normalize_or_zero();
             vec3(c[0], c[1], 0.0) + vec3(tn.y, -tn.x, 0.0) * a.cos() * c[2] + Vec3::Z * a.sin() * c[2] * 0.95
         };
-        let ncol = |_: f32, a: f32, _: Vec3, h: f32| (s.body)(0.1, a.cos(), h);
-        skin(&mut m, &nat, 6, 10, 0.985, &ncol);
-        if hi { plumage(&mut m, &nat, 10, 0.10, 0.05, &ncol, &|_| false); }
+        let ncol = |t: f32, a: f32, _: Vec3, h: f32| if let Some(f) = s.ncol { f(t, a.cos(), h) } else { (s.body)(0.1, a.cos(), h) };
+        skin(&mut m, &nat, if s.ncol.is_some() { 12 } else { 6 }, 10, 0.985, &ncol);
+        if hi { plumage(&mut m, &nat, if l > 0.6 { 17 } else { 10 }, 0.10, 0.05, &ncol, &|_| false); }
         hp = vec3(pts[2][0] + 0.05, pts[2][1] + 0.05, 0.0);
     }
     // tail
@@ -526,13 +554,25 @@ fn body(s: &Spec, fly: bool, hi: bool) -> (Mesh, Vec3, Vec3, Vec3) {
                 strip(&mut m, root + td * tl.len * 0.7 + Vec3::Z * sd * 0.018, td, tn * q, 0.72, 0.050, 5, &|t| 1.0 - 0.75 * t, 0.0, &|_| [0.10, 0.36, 0.64]);
             }
         },
+        Extra::Long(len, w, c, tip) => for sd in [-1.0f32, 1.0] {
+            for q in [1.0f32, -1.0] {
+                let d = (td + Vec3::Z * sd * 0.03 + if fly { Vec3::ZERO } else { Vec3::NEG_Y * 0.10 }).normalize();
+                strip(&mut m, root + td * tl.len * 0.45 + Vec3::Z * sd * 0.025 + tn * 0.012 * q, d, tn * q, len, w, if hi { 14 } else { 5 }, &|t| 1.0 - 0.45 * t, 0.10 * q * if fly { 0.3 } else { 1.0 }, &|t| if t > 0.86 { tip } else { c });
+            }
+        },
+        Extra::Flags(c) => for sd in [-1.0f32, 1.0] {
+            let a = root + td * tl.len * 0.95 + Vec3::Z * sd * 0.03;
+            let e = a + td * 0.34 + Vec3::Z * sd * 0.03;
+            m.prism(a - td * 0.1, e, 0.011, 0.010, 4, mulc(c, 0.5), false);
+            for q in [1.0f32, -1.0] { strip(&mut m, e - td * 0.02, td, tn * q, 0.24, 0.11, 4, &|t| 0.5 + 0.7 * (t * PI).sin(), 0.0, &|t| if t > 0.6 { BLK } else { c }); }
+        },
         _ => {}
     }
     let sh = neck - d * 0.10 - b * s.fat * 0.08;
     if fly {
         if s.neck > 0.0 {
             for z in [-0.05f32, 0.05] {
-                m.prism(vent + vec3(0.1, -0.06, z), vent + vec3(-0.62, -0.05, z), 0.028, 0.018, 5, s.leg_c, true);
+                m.prism(vent + vec3(0.1, -0.06, z), vent + vec3(-(s.leg + 0.10), -0.05, z), 0.028, 0.018, 5, s.leg_c, true);
             }
         }
         return (m, hp, sh + Vec3::Z * s.fat * 0.62, hip);
@@ -595,7 +635,7 @@ fn body(s: &Spec, fly: bool, hi: bool) -> (Mesh, Vec3, Vec3, Vec3) {
         }
     }
     // legs, toes, claws
-    let k = if s.leg > 0.38 { 0.030 } else { 0.026 };
+    let k = if s.leg > 0.38 { 0.030 } else { 0.026 } * s.lw;
     let ft = s.fat * 0.95;
     let lc = s.leg_c;
     for sd in [-1.0f32, 1.0] {
@@ -604,7 +644,7 @@ fn body(s: &Spec, fly: bool, hi: bool) -> (Mesh, Vec3, Vec3, Vec3) {
         let knee = vec3(-0.07 - s.leg * 0.12, s.leg * 0.55, z);
         let foot = vec3(0.0, 0.026, z);
         let sides = if hi { 6 } else { 3 };
-        m.prism(top, knee, k * 1.9, k, sides, if s.leg > 0.30 { (s.body)(0.8, 0.9, 0.3) } else { lc }, false);
+        m.prism(top, knee, k * 1.9, k, sides, if s.leg > 0.30 && s.leg < 0.62 { (s.body)(0.8, 0.9, 0.3) } else { lc }, false);
         m.prism(knee, foot, k, k * 0.85, sides, lc, false);
         if !hi { continue; }
         for (dx, dz) in [(0.85f32, -0.36f32), (1.0, 0.0), (0.85, 0.36), (-0.62, 0.0)] {
@@ -655,15 +695,23 @@ fn open_wing(s: &Spec, hi: bool) -> Mesh {
     m
 }
 
+/// one unit of the model in metres
+fn scale(s: &Spec) -> f32 {
+    let total = 1.0 + s.tail.len + s.head * 1.5 + s.bill.len + s.neck * 0.7 + match s.extra { Extra::Streamers => 0.5, Extra::Flags(_) => 0.5, _ => 0.0 };
+    s.cm / 100.0 / total
+}
+/// height of the middle of the body above the feet
+pub fn middle(id: &str) -> f32 { let s = spec(id); let a = s.ang.to_radians(); (s.leg + 0.08 * a.sin() + 0.6 * s.fat * a.cos() + 0.22 * s.neck) * scale(&s) }
+/// how deep the feet hang under water when it swims
+pub fn draught(id: &str) -> f32 { let s = spec(id); (s.leg + 0.02) * scale(&s) }
+
 pub fn build(id: &str, hi: bool) -> Parts {
     let s = spec(id);
     let (b, hp, _, mid) = body(&s, false, hi);
     let h = head(&s, hi);
     let (fb, fhp, fsh, _) = body(&s, true, hi);
     let w = open_wing(&s, hi);
-    let total = 1.0 + s.tail.len + s.head * 1.5 + s.bill.len + s.neck * 0.7
-        + match s.extra { Extra::None => 0.0, Extra::Rackets => 0.0, Extra::Streamers => 0.5 };
-    let k = s.cm / 100.0 / total;
+    let k = scale(&s);
     let sc = |m: Mesh| {
         let mut o = Mesh::new();
         o.add(&m, Mat4::from_scale(Vec3::splat(k)));

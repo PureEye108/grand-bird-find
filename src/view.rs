@@ -14,7 +14,7 @@ struct ChunkId { id: usize, c: Vec3, r: f32, size: u8, mid: Vec2 }
 pub struct View3 { wide: bool,
     pub gfx: Gfx, chunks: Vec<ChunkId>, far: usize, sky: usize, sky_h: f32,
     hi: Vec<Option<Model>>, lo: Vec<Option<Model>>,
-    person: [usize; 4], teacher: [usize; 4], bike: [usize; 2], cars: [usize; 4], junk: [usize; 4], pub person_look: people::Look, branch: usize,
+    person: [usize; 4], teacher: [usize; 4], bike: [usize; 2], cars: [usize; 4], junk: [usize; 4], pub person_look: people::Look, branch: usize, boulder: usize,
     pub env: Env, pub night: f32, pub tris: usize, /// brightness of the picture in the camera
     pub expo: f32,
 }
@@ -34,9 +34,9 @@ pub fn light(kind: usize, hour: f32) -> (Env, f32, f32) {
     let az = 0.60 - x.clamp(0.0, 1.0) * 1.9;
     let sun = if day > 0.02 { vec3(e.cos() * az.cos().max(-1.0), e.sin(), e.cos() * az.sin().abs().max(0.35)) } else { vec3(0.45, 0.62, 0.55) }.normalize();
     let m = |a: C3, b: C3, n: C3| mixc(mixc(a, b, warm), n, night);
-    let fog_c = match kind { 2 => m([0.80, 0.90, 0.92], [0.95, 0.93, 0.87], [0.10, 0.14, 0.26]), _ => m([0.80, 0.90, 0.95], [0.92, 0.90, 0.84], [0.08, 0.12, 0.24]) };
-    let thick = match kind { 0 => 0.0036, 1 => 0.0022, _ => 0.0095 } * (0.75 + 0.65 * warm * day);
-    let low = match kind { 0 => (12.0, 0.05), 1 => (3.0, 0.05), _ => (36.0, 0.035) };
+    let fog_c = match kind { 7 => m([0.86, 0.91, 0.97], [0.95, 0.90, 0.90], [0.10, 0.14, 0.26]), 2 | 5 => m([0.80, 0.90, 0.92], [0.95, 0.93, 0.87], [0.10, 0.14, 0.26]), _ => m([0.80, 0.90, 0.95], [0.92, 0.90, 0.84], [0.08, 0.12, 0.24]) };
+    let thick = match kind { 0 => 0.0036, 1 => 0.0022, 2 => 0.0095, 3 => 0.0030, 4 => 0.0016, 5 => 0.0085, 6 => 0.0014, 7 => 0.0024, _ => 0.0052 } * (0.75 + 0.65 * warm * day);
+    let low = match kind { 0 => (12.0, 0.05), 2 | 5 => (36.0, 0.035), _ => (3.0, 0.05) };
     let env = Env {
         sun,
         sun_col: m([0.84, 0.80, 0.70], [1.02, 0.86, 0.64], [0.17, 0.22, 0.38]),
@@ -60,12 +60,16 @@ impl View3 {
         gfx.replace(bike[0], &f);
         gfx.replace(bike[1], &w);
         gfx.replace(branch, &crate::bird::mossy_branch(3.0, 23));
+        let mut bm = Mesh::new();
+        bm.vary = 0.05;
+        bm.blob(vec3(0.0, -0.36, 0.0), vec3(0.62, 0.40, 0.85), 2, 0.14, 5, &|_, n| if n.y > 0.55 { [0.66, 0.68, 0.50] } else { mulc([0.52, 0.50, 0.48], 0.86 + 0.16 * n.y) });
+        let boulder = gfx.upload(&bm);
         let (s, j) = (crate::things::scooter(), crate::things::jeep());
         let cars = [gfx.upload(&s.0), gfx.upload(&s.1), gfx.upload(&j.0), gfx.upload(&j.1)];
         let junk = [gfx.upload(&crate::things::rubbish(0)), gfx.upload(&crate::things::rubbish(1)), gfx.upload(&crate::things::rubbish(2)), gfx.upload(&crate::things::snare())];
         let tb = people::build(&people::Look { who: 3, shirt: 6, pants: 1, hat: 0, hatc: 0 });
         let teacher = [gfx.upload(&tb.torso), gfx.upload(&tb.head), gfx.upload(&tb.arm), gfx.upload(&tb.leg)];
-        let mut v = View3 { wide: false, gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, bike, cars, junk, person_look: people::Look::default(), branch, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
+        let mut v = View3 { wide: false, gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, bike, cars, junk, person_look: people::Look::default(), branch, boulder, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
         v.dress(people::Look::default());
         v
     }
@@ -181,6 +185,8 @@ impl View3 {
         let mut put = |mesh: usize, m: Mat4| items.push(Item { mesh, model: m, shadow: true, fill: 0.0 });
         let flip = Mat4::from_scale(vec3(1.0, 1.0, -1.0));
         for (i, c) in g.cars.iter().enumerate() {
+            // looking through the camera: your own vehicle is not in the picture
+            if g.drive == Some(i) && g.view != crate::game::View::Walk { continue; }
             let jeep = c.kind == 1;
             let base = Mat4::from_translation(c.pos) * Mat4::from_rotation_y(c.yaw) * Mat4::from_rotation_z(c.tilt.x) * Mat4::from_rotation_x(c.tilt.y) * if jeep || g.drive == Some(i) { Mat4::IDENTITY } else { Mat4::from_rotation_x(-0.16) };
             put(self.cars[if jeep { 2 } else { 0 }], base);
@@ -254,7 +260,7 @@ impl View3 {
             let seen = seen && d - c.r < far;
             if seen || sh { all.push(Item { mesh: c.id, model: Mat4::IDENTITY, shadow: sh, fill: 0.0 }); }
         }
-        if let Some(m) = extra_branch { items.push(Item { mesh: self.branch, model: m, shadow: true, fill: 0.0 }); }
+        if let Some(m) = extra_branch { items.push(Item { mesh: if kind == 6 { self.boulder } else { self.branch }, model: m, shadow: true, fill: 0.0 }); }
         all.append(&mut items);
         all.push(Item { mesh: self.far, model: Mat4::IDENTITY, shadow: false, fill: 0.0 });
         all.push(Item { mesh: self.sky, model: Mat4::from_translation(vec3(cam.pos.x, 0.0, cam.pos.z)), shadow: false, fill: 0.0 });
@@ -293,9 +299,10 @@ impl View3 {
             let animal = SPECIES[b.sp].animal;
             match b.state {
                 State::Sit => {
-                    let hop = if animal { 0.0 } else { ((g.t * 0.8 + b.seed).sin() * 40.0 - 39.0).max(0.0) * SPECIES[b.sp].cm * 0.0010 };
+                    let hop = if animal || SPECIES[b.sp].cm > 36.0 { 0.0 } else { ((g.t * 0.8 + b.seed).sin() * 40.0 - 39.0).max(0.0) * SPECIES[b.sp].cm * 0.0010 };
                     self.bird(items, b.sp, hi, b.pos + Vec3::Y * hop, b.yaw, b.head, b.bob + b.tilt, None);
                 }
+                State::Fly { .. } if runs(SPECIES[b.sp].id) => { let w = g.t * 9.0; self.bird(items, b.sp, hi, b.pos + Vec3::Y * w.sin().abs() * 0.10, b.yaw, 0.0, w.sin() * 0.05, None); }
                 State::Fly { .. } => {
                     let f = (15.0 / (SPECIES[b.sp].cm / 12.0).sqrt()).clamp(6.0, 14.0);
                     let w = (g.t * f + b.seed).sin() * 0.85 + 0.15;

@@ -12,7 +12,7 @@ const BLUE: Color = Color::new(0.82, 0.93, 0.95, 1.0);
 
 /// species of a place, sorted by the first habitat that exists there
 pub fn groups(kind: usize, list: &[usize]) -> Vec<(Hab, Vec<usize>)> {
-    let here = |h: Hab| match kind { 0 => !matches!(h, Hab::Park | Hab::River), 1 => matches!(h, Hab::Sand | Hab::Rocks | Hab::Wet | Hab::River | Hab::Park), _ => matches!(h, Hab::Forest | Hab::Edge | Hab::Stream | Hab::Rocks) };
+    let here = |h: Hab| match kind { 0 => !matches!(h, Hab::Park | Hab::River), 1 => matches!(h, Hab::Sand | Hab::Rocks | Hab::Wet | Hab::River | Hab::Park), 2 => matches!(h, Hab::Forest | Hab::Edge | Hab::Stream | Hab::Rocks), _ => crate::wild::habs(kind).contains(&h) };
     let mut o: Vec<(Hab, Vec<usize>)> = vec![];
     for h in HABS {
         let v: Vec<usize> = list.iter().copied().filter(|i| life(*i).home.iter().copied().find(|q| here(*q)) == Some(h)).collect();
@@ -172,14 +172,15 @@ impl App {
         if self.scr != Scr::Missions { return; }
         let ui = &self.ui;
         let (lw, x0) = (620.0, 60.0);
+        let rh = 885.0 / MISSIONS.len() as f32;
         for (i, m) in MISSIONS.iter().enumerate() {
-            let y = 156.0 + i as f32 * 46.6;
+            let y = 156.0 + i as f32 * rh;
             let now = i == self.s.mis;
             let done = i < self.s.mis;
-            ui.card(x0, y, lw, 41.0, 19.0, if now { SUN } else if done { Color::new(0.80, 0.92, 0.70, 1.0) } else { a(CREAM, 0.80) });
-            if done { let (cx, cy) = (x0 + 34.0, y + 21.0); ui.tri([(cx - 13.0, cy), (cx - 3.0, cy + 13.0), (cx - 1.0, cy + 4.0)], LEAF); ui.tri([(cx - 5.0, cy + 6.0), (cx - 2.0, cy + 13.0), (cx + 15.0, cy - 11.0)], LEAF); }
-            else { ui.mid(&(i + 1).to_string(), x0 + 34.0, y + 30.0, 25.0, INK, true); }
-            ui.text(m.name[l], x0 + 70.0, y + 30.0, 25.0, if done || now { INK } else { SOFT }, true);
+            ui.card(x0, y, lw, rh - 5.0, 14.0, if now { SUN } else if done { Color::new(0.80, 0.92, 0.70, 1.0) } else { a(CREAM, 0.80) });
+            if done { let (cx, cy) = (x0 + 34.0, y + rh * 0.5 - 2.0); ui.tri([(cx - 13.0, cy), (cx - 3.0, cy + 13.0), (cx - 1.0, cy + 4.0)], LEAF); ui.tri([(cx - 5.0, cy + 6.0), (cx - 2.0, cy + 13.0), (cx + 15.0, cy - 11.0)], LEAF); }
+            else { ui.mid(&(i + 1).to_string(), x0 + 34.0, y + rh * 0.5 + 5.0, 21.0, INK, true); }
+            ui.text(m.name[l], x0 + 70.0, y + rh * 0.5 + 5.0, 22.0, if done || now { INK } else { SOFT }, true);
         }
         let x = x0 + lw + 40.0;
         let rw = w - 60.0 - x;
@@ -352,7 +353,7 @@ impl App {
         ui.card(x - 10.0, y - 10.0, w + 20.0, h + 20.0, 24.0, CREAM);
         let k_ = self.g.place.kind;
         // which part of the place: all of it, or for a tall sheet of Son Tra the part around you
-        let (x0, x1) = if k_ > 0 { ([0.0, -150.0, -150.0][k_], [0.0, 160.0, 150.0][k_]) } else if w > h { (-720.0, 720.0) } else { let half = 360.0 * w / h; let c = self.g.pos.x.clamp(-720.0 + half, 720.0 - half); (c - half, c + half) };
+        let (x0, x1) = if k_ > 0 { (-150.0, if k_ == 2 { 150.0 } else { 160.0 }) } else if w > h { (-720.0, 720.0) } else { let half = 360.0 * w / h; let c = self.g.pos.x.clamp(-720.0 + half, 720.0 - half); (c - half, c + half) };
         let (u0, u1) = (map::uv(k_, x0, 0.0).x, map::uv(k_, x1, 0.0).x);
         map::sheet(&self.map.tex, x * s, y * s, w * s, h * s, (u0, 0.0, u1 - u0, 1.0));
         let at = |p: Vec2| { let q = map::uv(k_, p.x, p.y); (x + (q.x - u0) / (u1 - u0) * w, y + q.y * h) };
@@ -411,7 +412,7 @@ impl App {
         let ui = &self.ui;
         ui.text(t(l, &format!("p{k_}")), x, 88.0, 46.0, INK, true);
         let y = if k_ == 0 { ui.para(t(l, "real_map"), x, 134.0, w - 60.0 - x, 27.0, INK, false, 9) + 20.0 } else { 126.0 };
-        ui.para(t(l, "map_t"), x, y, w - 60.0 - x, 27.0, SOFT, false, 4);
+        ui.para(t(l, if k_ > 2 { "madeup" } else { "map_t" }), x, y, w - 60.0 - x, 27.0, SOFT, false, 4);
         for (q, (h, _)) in self.map.spots.clone().iter().enumerate() {
             let [x, y, rw, rh] = cards[q];
             let ui = &self.ui;
@@ -435,7 +436,7 @@ impl App {
         // on wheels: a click on the map starts the autopilot. Test mode on foot: a click puts you there
         let wheels = self.g.drive.is_some();
         if (self.test || wheels) && self.st > 0.3 {
-            let (mw, mh, x0, x1) = if k_ == 0 { let m = (w - 120.0 - 420.0).min(1130.0); (m, m * 0.5, -720.0, 720.0) } else { (560.0, 980.0, -150.0, [0.0, 160.0, 150.0][k_]) };
+            let (mw, mh, x0, x1) = if k_ == 0 { let m = (w - 120.0 - 420.0).min(1130.0); (m, m * 0.5, -720.0, 720.0) } else { (560.0, 980.0, -150.0, if k_ == 2 { 150.0 } else { 160.0 }) };
             let tx = if wheels { t(l, "ap_click") } else { "TEST: click = go there" };
             let z = (26.0 * (mw - 150.0) / ui.width(tx, 26.0, true)).min(26.0);
             ui.rr(76.0, 62.0, ui.width(tx, z, true) + 40.0, 42.0, 18.0, SUN);
@@ -538,10 +539,10 @@ impl App {
                 }
                 ui.pill(x + cw - 60.0 - 300.0, y + ch - 118.0, 300.0, 84.0, t(l, "next"), SUN, 40.0)
             }
-            3 | 4 => {
+            3 | 4 | 5 => {
                 ui.i_pin(96.0, 74.0, 62.0);
                 ui.text(t(l, "hab_t"), 140.0, 92.0, 48.0, INK, true);
-                let list: &[Hab] = if page == 3 { &[Hab::Forest, Hab::Edge, Hab::Stream, Hab::Park] } else { &[Hab::Sand, Hab::Rocks, Hab::Wet, Hab::River] };
+                let list: &[Hab] = if page == 3 { &[Hab::Forest, Hab::Edge, Hab::Stream, Hab::Park] } else if page == 4 { &[Hab::Sand, Hab::Rocks, Hab::Wet, Hab::River] } else { &[Hab::Grass, Hab::Cliff, Hab::Lake] };
                 let gw = (w - 100.0 - 20.0) * 0.5;
                 let mut open = None;
                 for (q, h) in list.iter().enumerate() {
@@ -551,9 +552,9 @@ impl App {
                     if let Some(p) = self.habs.get(*h as usize) { ui.picture(p, x + 14.0, y + 14.0, 340.0, 196.0, CREAM); }
                     ui.dot(x + 392.0, y + 44.0, 22.0, INK);
                     ui.mid(&(*h as usize + 1).to_string(), x + 392.0, y + 54.0, 28.0, CREAM, true);
-                    ui.text(info(*h).name[l], x + 426.0, y + 56.0, 36.0, INK, true);
+                    { let n = info(*h).name[l]; ui.text(n, x + 426.0, y + 56.0, (36.0 * (gw - 446.0) / ui.width(n, 36.0, true)).min(36.0), INK, true); }
                     ui.para(info(*h).text[l], x + 374.0, y + 98.0, gw - 396.0, 25.0, SOFT, false, 4);
-                    let v: Vec<usize> = (0..SPECIES.len()).filter(|i| life(*i).home.iter().take(2).any(|q| q == h) || life(*i).home[0] == *h).collect();
+                    let v: Vec<usize> = (0..SPECIES.len()).filter(|i| (page == 5) != (0..3).any(|k| SPECIES[*i].month[k].iter().any(|m| *m > 0.0))).filter(|i| life(*i).home.iter().take(2).any(|q| q == h) || life(*i).home[0] == *h).collect();
                     let n = v.len().min(6);
                     let cw = ((gw - 28.0 - 5.0 * 10.0) / 6.0).min(150.0);
                     for (k_, i) in v.iter().take(n).enumerate() { if self.cell(*i, x + 14.0 + k_ as f32 * (cw + 10.0), y + 222.0, cw, 174.0) { open = Some(*i); } }
@@ -563,10 +564,13 @@ impl App {
             }
             _ => {
                 ui.i_feather(96.0, 74.0, 62.0, TURQ);
-                ui.text(t(l, "i3t"), 140.0, 92.0, 48.0, INK, true);
+                ui.text(t(l, if page == 6 { "i3t" } else { "i4t" }), 140.0, 92.0, 48.0, INK, true);
                 let mut open = None;
-                let gw = (w - 100.0 - 7.0 * 14.0) / 8.0;
-                for i in 0..SPECIES.len() { if self.cell(i, 50.0 + (i % 8) as f32 * (gw + 14.0), 130.0 + (i / 8) as f32 * 282.0, gw, 270.0) { open = Some(i); } }
+                // first Vietnam, then the other countries
+                let v: Vec<usize> = (0..SPECIES.len()).filter(|i| (page == 6) == (0..3).any(|k| SPECIES[*i].month[k].iter().any(|m| *m > 0.0))).collect();
+                let n = if v.len() > 24 { 12 } else { 8 };
+                let gw = (w - 100.0 - (n - 1) as f32 * 12.0) / n as f32;
+                for (q, i) in v.iter().enumerate() { if self.cell(*i, 50.0 + (q % n) as f32 * (gw + 12.0), 130.0 + (q / n) as f32 * 282.0, gw, 270.0) { open = Some(*i); } }
                 self.ui.text(t(l, "tapcard"), 54.0, 1034.0, 28.0, SOFT, false);
                 if let Some(i) = open { self.au.play("click", 0.5); self.back = Scr::Intro(page); self.res = None; self.go(Scr::Card(i, false)); return false; }
                 self.ui.pill(w - 50.0 - 330.0, 984.0, 330.0, 76.0, t(l, "next"), SUN, 38.0)
@@ -694,7 +698,7 @@ impl App {
         ui.arc(o.0, o.1, 132.0, 5.0, 0.0, 3.1416, a(INK, 0.22));
         ui.arc(o.0, o.1, 132.0, 5.0, 3.1416, 6.2832, a(INK, 0.22));
         ui.dot(p.0, p.1, 56.0, a(CREAM, 0.80));
-        if g.drive.is_some() { return; }
+        if g.drive.is_some() && !g.parked() { return; }
         match g.view {
             V::Camera => {
                 ui.finger(w - 190.0, 640.0, 112.0, 3, true);
@@ -725,6 +729,11 @@ impl App {
                 ui.i_camera(w - 170.0, 720.0, 112.0, INK);
                 ui.finger(w - 385.0, 750.0, 78.0, 2, false);
                 ui.i_bino(w - 385.0, 750.0, 88.0);
+                if g.drive.is_some() { return; }
+                // jump: a small arrow upwards
+                ui.finger(w - 565.0, 765.0, 64.0, 21, false);
+                ui.tri([(w - 565.0 - 30.0, 762.0), (w - 565.0 + 30.0, 762.0), (w - 565.0, 728.0)], INK);
+                ui.rr(w - 565.0 - 10.0, 760.0, 20.0, 34.0, 6.0, INK);
                 let now = if g.flat > 0.5 { 2 } else if g.crouch > 0.5 { 1 } else if self.stance == 3 || g.speed > 3.2 { 3 } else { 0 };
                 for (k, i) in [0u8, 3, 1, 2].into_iter().enumerate() {
                     let x = w - 48.0 - 588.0 + k as f32 * 150.0;
@@ -788,7 +797,7 @@ impl App {
             }
             if self.test {
                 let q = self.g.pos;
-                let v = [format!("TEST MODE   {:.0}, {:.0}", q.x, q.z), format!("T  fast: {}", if self.g.fast { "ON  (Shift = faster)" } else { "off" }), "M  map, click = go there".into(), "F1 F2 F3  change the map".into(), "PgUp PgDn  hour    Home  month".into(), "F5  finish the mission".into(), "J S M  end the test mode".into()];
+                let v = [format!("TEST MODE   {:.0}, {:.0}", q.x, q.z), format!("T  fast: {}", if self.g.fast { "ON  (Shift = faster)" } else { "off" }), "M  map, click = go there    [ ]  other place".into(), "F1 F2 F3  change the map".into(), "PgUp PgDn  hour    Home  month".into(), "F5  finish the mission".into(), "J S M  end the test mode".into()];
                 ui.rr(48.0, 262.0, 390.0, 215.0, 22.0, a(SUN, 0.85));
                 for (i, x) in v.iter().enumerate() { ui.text(x, 66.0, 290.0 + i as f32 * 29.0, 23.0, INK, true); }
             }
@@ -812,7 +821,7 @@ impl App {
                 let al = self.zone.2.min(1.0);
                 let h = self.zone.0;
                 let v: Vec<&str> = (0..SPECIES.len()).filter(|i| fits(*i, h) && self.g.chance(*i) > 0.0).map(|i| SPECIES[i].name[l]).take(3).collect();
-                let line = format!("{}: {}", t(l, "lookfor2"), v.join(", "));
+                let line = if v.is_empty() { String::new() } else { format!("{}: {}", t(l, "lookfor2"), v.join(", ")) };
                 let bw = (ui.width(&line, 25.0, false).max(ui.width(info(h).name[l], 40.0, true)) + 90.0).min(1000.0);
                 // between the clock and the mission card
                 let (x0, x1) = (if crate::plat::touch() { 460.0 } else { 290.0 }, w - 48.0 - 560.0 - 20.0);

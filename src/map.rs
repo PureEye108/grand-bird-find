@@ -19,14 +19,15 @@ pub fn paint(kind: usize) -> Map {
     #[allow(non_snake_case)]
     let ((W, H), (hx, hz)) = (size(kind), (sx(kind), sz(kind)));
     let mut px = vec![255u8; W * H * 4];
-    let main = |x: f32, z: f32| match kind { 0 => road_d(x, z) < ROAD_W + 1.3, 1 => (8.0..16.0).contains(&x) || (24.0..29.0).contains(&x) || (-73.0..-69.5).contains(&x) || (z < 138.0 && (x - park_x(z)).abs() < 1.6), _ => (x - path_x(z)).abs() < PATH_W + 0.6 };
+    let main = |x: f32, z: f32| match kind { 0 => road_d(x, z) < ROAD_W + 1.3, 1 => (8.0..16.0).contains(&x) || (24.0..29.0).contains(&x) || (-73.0..-69.5).contains(&x) || (z < 138.0 && (x - park_x(z)).abs() < 1.6), 3.. => (x - crate::wild::tx(kind, z)).abs() < crate::wild::TW + 0.4, _ => (x - path_x(z)).abs() < PATH_W + 0.6 };
     for k in 0..H { for i in 0..W {
         let (x, z) = ((i as f32 + 0.5) * M - hx, (k as f32 + 0.5) * M - hz);
         let y = height(kind, x, z);
         let h = hab(kind, x, z);
         let mut c = info(h).col;
+        if kind == 7 && !matches!(h, Hab::Lake) { for q in &mut c { *q = 0.62 + *q * 0.38; } }
         let brook = kind == 0 && y > 0.0 && stream_d(x, z) < 1.7 || kind == 2 && (x - path_x(z) - STREAM).abs() < 2.2 && z < 119.0;
-        let wet = kind != 2 && y < 0.0;
+        let wet = water(kind) > -1.0 && y < 0.0;
         if wet || brook { let d = (-y * 0.35).clamp(0.0, 1.0); c = [0.52 - 0.18 * d, 0.82 - 0.12 * d, 0.93 - 0.05 * d]; }
         else {
             // light from the north west, and tree crowns in the forest
@@ -46,12 +47,14 @@ pub fn paint(kind: usize) -> Map {
     tex.set_filter(FilterMode::Linear);
     let mut spots: Vec<(Hab, Vec2)> = vec![];
     for h in HABS {
+        // only habitats with birds of this place
+        if !crate::data::SPECIES.iter().enumerate().any(|(i, s)| s.month[kind].iter().any(|m| *m > 0.0) && crate::hab::fits(i, h)) { continue; }
         // the roundest free spot of this habitat, not too close to another number
         let mut best = (0.0f32, Vec2::ZERO);
-        let (st, xr) = if kind == 0 { (9.0, (-700.0, 700.0)) } else { (6.0, (-190.0, 110.0)) };
+        let (st, xr) = if kind == 0 { (9.0, (-700.0, 700.0)) } else { (6.0, if kind > 2 { (-140.0, 150.0) } else { (-190.0, 110.0) }) };
         let mut z = -hz + 15.0;
         while z < hz - 14.0 { let mut x: f32 = xr.0; while x < xr.1 {
-            if hab(kind, x, z) == h && !(kind != 2 && height(kind, x, z) < -0.3) {
+            if hab(kind, x, z) == h && !(kind < 2 && height(kind, x, z) < -0.3) {
                 let mut r = 0.0;
                 while r < 34.0 && (0..8).all(|a| { let a = a as f32 * 0.785; hab(kind, x + a.cos() * r, z + a.sin() * r) == h }) { r += 2.0; }
                 let far = spots.iter().map(|s| s.1.distance(vec2(x, z))).chain(std::iter::once(if kind == 0 { real().names.iter().map(|n| n.1.distance(vec2(x, z)).min((n.1 + vec2(60.0, 0.0)).distance(vec2(x, z))) * 0.9).fold(200.0, f32::min) } else { 200.0 })).fold(200.0, f32::min).min(70.0);
@@ -59,7 +62,7 @@ pub fn paint(kind: usize) -> Map {
                 if far > 26.0 && s > best.0 { best = (s, vec2(x, z)); }
             }
             x += st; } z += st; }
-        if h == Hab::Sky && kind != 2 { best = (1.0, if kind == 0 { vec2(230.0, 300.0) } else { vec2(110.0, 20.0) }); if kind == 1 { continue; } }
+        if h == Hab::Sky && kind < 2 { best = (1.0, if kind == 0 { vec2(230.0, 300.0) } else { vec2(110.0, 20.0) }); if kind == 1 { continue; } }
         if best.0 > 0.0 { spots.push((h, best.1)); }
     }
     Map { tex, spots }

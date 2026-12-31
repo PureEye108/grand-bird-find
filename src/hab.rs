@@ -3,13 +3,13 @@ use crate::data::SPECIES;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[repr(u8)]
-pub enum Hab { Forest, Edge, Stream, Sand, Rocks, Wet, River, Park, Sky }
+pub enum Hab { Forest, Edge, Stream, Sand, Rocks, Wet, River, Park, Sky, Grass, Cliff, Lake }
 use Hab::*;
-pub const HABS: [Hab; 9] = [Forest, Edge, Stream, Sand, Rocks, Wet, River, Park, Sky];
+pub const HABS: [Hab; 12] = [Forest, Edge, Stream, Sand, Rocks, Wet, River, Park, Sky, Grass, Cliff, Lake];
 
 pub struct Info { pub name: [&'static str; 2], pub text: [&'static str; 2], pub col: [f32; 3] }
 pub fn info(h: Hab) -> &'static Info { &INFO[h as usize] }
-static INFO: [Info; 9] = [
+static INFO: [Info; 12] = [
     Info { name: ["Deep forest", "Trong rừng"], col: [0.20, 0.42, 0.22],
         text: ["Tall trees, shade and wet leaves. Many birds here are heard long before they are seen. Look at middle height and in the crowns, and wait.",
                "Cây cao, bóng râm và lá ẩm. Nhiều loài ở đây nghe thấy tiếng rất lâu trước khi nhìn thấy. Hãy nhìn tầng giữa và tán cây, rồi chờ."] },
@@ -37,11 +37,20 @@ static INFO: [Info; 9] = [
     Info { name: ["Sky over the coast", "Bầu trời ven biển"], col: [0.62, 0.84, 0.96],
         text: ["Large birds of prey glide here on the wind. Stand in the open and look up.",
                "Chim săn mồi lớn lượn theo gió. Hãy đứng chỗ trống và nhìn lên."] },
+    Info { name: ["Grassland", "Đồng cỏ"], col: [0.88, 0.80, 0.50],
+        text: ["Open land with grass and a few trees. You see far, and the birds see you. Look at the tops of single trees and at the ground.",
+               "Đất trống có cỏ và vài cái cây. Bạn nhìn được xa, và chim cũng nhìn thấy bạn. Hãy nhìn ngọn những cây đứng riêng và mặt đất."] },
+    Info { name: ["Sea cliff", "Vách đá biển"], col: [0.70, 0.66, 0.62],
+        text: ["Steep rock above the sea. Thousands of sea birds come here to nest, because foxes and people cannot reach the ledges.",
+               "Đá dựng đứng trên biển. Hàng nghìn con chim biển đến đây làm tổ, vì cáo và người không lên được các gờ đá."] },
+    Info { name: ["Open water", "Mặt nước rộng"], col: [0.46, 0.72, 0.90],
+        text: ["Deep water, far from the bank. Birds swim and dive here. Use the binoculars.",
+               "Nước sâu, xa bờ. Chim bơi và lặn ở đây. Hãy dùng ống nhòm."] },
 ];
 
 /// homes of each species, the most typical first. eats, good to know (sources in CREDITS.txt)
 pub struct Life { pub id: &'static str, pub home: &'static [Hab], pub eats: [&'static str; 2], pub know: [&'static str; 2] }
-pub static LIFE: [Life; 24] = [
+pub static LIFE: [Life; 60] = [
     Life { id: "bulbul", home: &[Edge, Park], eats: ["Fruit, nectar and insects", "Quả, mật hoa và côn trùng"], know: ["Outside the nesting season they sleep together, sometimes a hundred or more.", "Ngoài mùa làm tổ, chúng ngủ chung với nhau, có khi cả trăm con trở lên."] },
     Life { id: "magpie", home: &[Park, Edge], eats: ["Mostly insects and other small animals", "Chủ yếu là côn trùng và động vật nhỏ khác"], know: ["Males copy the calls of other birds in their own song. It nests in tree holes and holes in walls.", "Con trống bắt chước tiếng chim khác trong bài hót của mình. Làm tổ trong hốc cây và lỗ tường."] },
     Life { id: "wtk", home: &[Edge, Park, River, Wet], eats: ["Insects, lizards, frogs, crabs and fish", "Côn trùng, thằn lằn, ếch, cua và cá"], know: ["It digs its nest: a tunnel about 50 cm long in a bank of earth.", "Nó tự đào tổ: một đường hầm dài khoảng 50 cm trong bờ đất."] },
@@ -66,6 +75,43 @@ pub static LIFE: [Life; 24] = [
     Life { id: "loris", home: &[Forest], eats: ["", ""], know: ["", ""] },
     Life { id: "rtrogon", home: &[Forest], eats: ["", ""], know: ["", ""] },
     Life { id: "hbf", home: &[Forest, Stream], eats: ["Insects", "Côn trùng"], know: ["", ""] },
+    // world
+    Life { id: "sarus", home: &[Grass, Wet], eats: ["Roots, tubers, grain, insects and small water animals", "Rễ, củ, hạt, côn trùng và động vật nhỏ ở nước"], know: ["The tallest flying bird of the world. Pairs stay together for a long time and dance.", "Loài chim biết bay cao nhất thế giới. Các đôi gắn bó lâu dài và cùng nhảy múa."] },
+    Life { id: "pstork", home: &[Wet], eats: ["Small fish", "Cá nhỏ"], know: ["It finds fish by touch: the bill snaps shut when a fish meets it.", "Nó bắt cá bằng xúc giác: mỏ khép lại ngay khi cá chạm vào."] },
+    Life { id: "iroller", home: &[Grass, Edge], eats: ["Mostly insects: beetles, grasshoppers, crickets", "Chủ yếu là côn trùng: bọ cánh cứng, châu chấu, dế"], know: ["In the nesting season the males roll and dive in the air. That gave the rollers their name.", "Mùa sinh sản, con trống nhào lộn trên không. Tên tiếng Anh \"roller\" đến từ đó."] },
+    Life { id: "swamphen", home: &[Wet], eats: ["", ""], know: ["Since 2015 it is counted as a species of its own. Before, it belonged to the Purple Swamphen.", "Từ năm 2015 nó được coi là một loài riêng. Trước đó nó thuộc loài Trích lớn."] },
+    Life { id: "owlet", home: &[Edge], eats: ["Insects, mice and small lizards", "Côn trùng, chuột và thằn lằn nhỏ"], know: ["It lives well beside people and nests in holes of trees and houses.", "Nó sống tốt bên con người và làm tổ trong hốc cây, hốc nhà."] },
+    Life { id: "peafowl", home: &[Edge, Grass], eats: ["Grass, seeds, buds, fruit, insects and small reptiles", "Cỏ, hạt, nụ, quả, côn trùng và bò sát nhỏ"], know: ["The national bird of India. The train grows from the back; the real tail is short and brown.", "Quốc điểu của Ấn Độ. Bộ lông dài mọc từ lưng; đuôi thật thì ngắn và nâu."] },
+    Life { id: "flamingo", home: &[Wet, Lake], eats: ["Tiny algae (Spirulina) from salty lakes", "Tảo rất nhỏ (Spirulina) trong hồ mặn"], know: ["The smallest flamingo. The pink colour comes from its food.", "Loài hồng hạc nhỏ nhất. Màu hồng đến từ thức ăn."] },
+    Life { id: "fisheagle", home: &[Edge, Wet, Grass], eats: ["Mostly fish, also water birds", "Chủ yếu là cá, có cả chim nước"], know: ["It takes fish from the surface. Rough skin under the feet holds the slippery prey.", "Nó bắt cá trên mặt nước. Da chân ráp giữ chặt con mồi trơn."] },
+    Life { id: "lroller", home: &[Grass, Edge], eats: ["Insects, lizards and other small animals from the ground", "Côn trùng, thằn lằn và động vật nhỏ trên mặt đất"], know: ["It comes to grass fires to catch the insects that flee.", "Nó bay đến đám cháy cỏ để bắt côn trùng đang chạy trốn."] },
+    Life { id: "ccrane", home: &[Grass, Wet], eats: ["Seeds, grass, insects and other small animals", "Hạt, cỏ, côn trùng và động vật nhỏ khác"], know: ["Only the crowned cranes can sleep in trees: a long back toe holds the branch. The national bird of Uganda.", "Chỉ sếu vương miện ngủ được trên cây: ngón sau dài giữ chặt cành. Quốc điểu của Uganda."] },
+    Life { id: "starling", home: &[Grass, Edge], eats: ["Insects, worms, grain, fruit and berries", "Côn trùng, giun, hạt và quả"], know: ["Young birds have no white line on the breast.", "Chim non không có vạch trắng ở ngực."] },
+    Life { id: "pelican", home: &[Lake], eats: ["Fish", "Cá"], know: ["It leaves early in the morning and may fly over 100 km to find fish.", "Nó rời đi từ sáng sớm và có thể bay hơn 100 km để tìm cá."] },
+    Life { id: "quetzal", home: &[Forest], eats: ["Mostly fruit of the laurel family, also insects, frogs and lizards", "Chủ yếu là quả họ Nguyệt quế, có cả côn trùng, ếch, thằn lằn"], know: ["The long feathers of the male reach 31 to 100 cm. It nests in holes of old, soft trees.", "Lông dài của con trống từ 31 đến 100 cm. Nó làm tổ trong hốc cây già, mềm."] },
+    Life { id: "toucan", home: &[Forest, Edge], eats: ["Fruit, also insects, lizards and eggs", "Quả, có cả côn trùng, thằn lằn và trứng"], know: ["The bill is about one third of its length, but very light. The national bird of Belize.", "Mỏ dài khoảng một phần ba cơ thể nhưng rất nhẹ. Quốc điểu của Belize."] },
+    Life { id: "motmot", home: &[Edge, Forest], eats: ["Insects, lizards and fruit", "Côn trùng, thằn lằn và quả"], know: ["It nests in a tunnel in a bank of earth.", "Nó làm tổ trong đường hầm ở bờ đất."] },
+    Life { id: "bellbird", home: &[Forest], eats: ["Fruit, above all of the laurel family", "Quả, nhiều nhất là họ Nguyệt quế"], know: ["The strings can be 10 cm long when it sings. After the nesting season it moves to lower land.", "Các sợi yếm dài đến 10 cm khi hót. Sau mùa sinh sản, nó xuống vùng thấp."] },
+    Life { id: "sabrewing", home: &[Edge, Forest], eats: ["Nectar, small insects and spiders", "Mật hoa, côn trùng nhỏ và nhện"], know: ["The largest hummingbird of Mexico and Central America: 9 to 12 grams. The nest is moss, held together with spider webs.", "Loài chim ruồi lớn nhất Mexico và Trung Mỹ: 9 đến 12 gam. Tổ bằng rêu, kết bằng mạng nhện."] },
+    Life { id: "manakin", home: &[Forest], eats: ["Small fruit and some insects", "Quả nhỏ và một ít côn trùng"], know: ["Two males sing and dance together for one female, like a team.", "Hai con trống hót và múa cùng nhau trước một con mái, như một đội."] },
+    Life { id: "puffin", home: &[Cliff, Lake], eats: ["Small fish, some crabs and other sea animals", "Cá nhỏ, một ít cua và động vật biển khác"], know: ["It digs a tunnel and lays one white egg. Under water it flies with its wings.", "Nó đào hang và đẻ một quả trứng trắng. Dưới nước, nó bơi bằng cánh."] },
+    Life { id: "razorbill", home: &[Cliff, Lake], eats: ["Fish", "Cá"], know: ["It comes to land only to breed. One egg a year, and it keeps the same partner for life.", "Nó chỉ lên bờ để sinh sản. Mỗi năm một trứng và chung thủy suốt đời."] },
+    Life { id: "kittiwake", home: &[Cliff], eats: ["Fish and small sea animals", "Cá và động vật biển nhỏ"], know: ["Both parents build the nest, sit on the eggs and feed the chicks.", "Cả bố và mẹ cùng xây tổ, ấp trứng và nuôi con."] },
+    Life { id: "shag", home: &[Rocks, Cliff], eats: ["Fish from the bottom of the sea", "Cá ở đáy biển"], know: ["It dives very deep: 61 metres have been measured.", "Nó lặn rất sâu: đã đo được 61 mét."] },
+    Life { id: "eider", home: &[Lake, Rocks], eats: ["Mussels and crabs", "Vẹm và cua"], know: ["It swallows mussels whole. The female lines the nest with soft down from her breast.", "Nó nuốt cả con vẹm. Con mái lót tổ bằng lông tơ mềm của mình."] },
+    Life { id: "oyster", home: &[Rocks, Sand], eats: ["Mussels, worms and other shore animals", "Vẹm, giun và động vật ven bờ"], know: ["In spite of its name it eats few oysters.", "Dù tên tiếng Anh là \"bắt hàu\", nó ít khi ăn hàu."] },
+    Life { id: "redcrane", home: &[Grass, Wet], eats: ["Water animals, plants and grain", "Động vật ở nước, thực vật và hạt"], know: ["One of the rarest cranes. In Japan it is a sign of luck and long life.", "Một trong những loài sếu hiếm nhất. Ở Nhật, nó là biểu tượng của may mắn và trường thọ."] },
+    Life { id: "steller", home: &[Edge, Forest, Grass, Wet], eats: ["Fish and water birds", "Cá và chim nước"], know: ["Usually the heaviest eagle of the world: 5 to 10 kg.", "Thường là loài đại bàng nặng nhất thế giới: 5 đến 10 kg."] },
+    Life { id: "whooper", home: &[Lake], eats: ["Water plants, grass and grain", "Cây thủy sinh, cỏ và hạt"], know: ["Heavy, but a strong flier, with a deep honking call. The national bird of Finland.", "Nặng nhưng bay rất khỏe, tiếng kêu trầm. Quốc điểu của Phần Lan."] },
+    Life { id: "longtit", home: &[Forest, Edge], eats: ["Tiny insects, eggs and larvae of moths", "Côn trùng nhỏ, trứng và ấu trùng bướm đêm"], know: ["In northern Japan the head is all white. There people call it Shima-enaga.", "Ở miền bắc Nhật Bản, đầu nó trắng toàn bộ. Người Nhật gọi là Shima-enaga."] },
+    Life { id: "woodpecker", home: &[Forest, Edge], eats: ["Insects in the wood, and seeds from cones", "Côn trùng trong gỗ và hạt từ quả thông"], know: ["It drums on dry wood to say: this place is mine. At night it sleeps in a hole.", "Nó gõ lên gỗ khô để báo: chỗ này của tôi. Ban đêm nó ngủ trong hốc."] },
+    Life { id: "whitetail", home: &[Edge, Forest, Grass, Wet], eats: ["Fish and water birds, also dead animals", "Cá và chim nước, có cả xác động vật"], know: ["The wings can be 2.45 metres from tip to tip.", "Sải cánh có thể đến 2,45 mét."] },
+    Life { id: "cassowary", home: &[Forest, Edge], eats: ["Fallen fruit, also fungi, insects and small animals", "Quả rụng, có cả nấm, côn trùng và động vật nhỏ"], know: ["The male builds the nest. The helmet is 13 to 20 cm high, and one claw on each foot is up to 12 cm long.", "Con trống làm tổ. Mũ sừng cao 13 đến 20 cm, mỗi chân có một móng dài đến 12 cm."] },
+    Life { id: "azure", home: &[Stream], eats: ["Small fish, shrimps, water beetles, frogs", "Cá nhỏ, tôm, bọ nước, ếch"], know: ["It nests at the end of a tunnel about 1 m long in the bank of a creek.", "Nó làm tổ ở cuối đường hầm dài khoảng 1 m trong bờ lạch."] },
+    Life { id: "frogmouth", home: &[Forest, Stream], eats: ["Large insects, also frogs and lizards", "Côn trùng lớn, có cả ếch và thằn lằn"], know: ["It hunts at night, but it is not an owl. The nest is only a few sticks in a fork.", "Nó săn mồi ban đêm nhưng không phải là cú. Tổ chỉ là vài cành cây ở chạc cây."] },
+    Life { id: "lorikeet", home: &[Edge, Park], eats: ["Nectar, pollen and fruit", "Mật hoa, phấn hoa và quả"], know: ["The tip of its tongue is like a small brush for nectar.", "Đầu lưỡi của nó như cái chổi nhỏ để lấy mật."] },
+    Life { id: "wompoo", home: &[Forest], eats: ["Fruit such as figs, sometimes insects", "Quả như quả sung, đôi khi côn trùng"], know: ["It swallows whole fruit about 2 cm wide.", "Nó nuốt cả quả rộng khoảng 2 cm."] },
+    Life { id: "paradise", home: &[Forest], eats: ["Insects, worms, spiders, snails, small lizards and frogs", "Côn trùng, giun, nhện, ốc, thằn lằn và ếch nhỏ"], know: ["It flies here from New Guinea and digs its nest into a termite mound.", "Nó bay từ New Guinea đến và đào tổ trong ụ mối."] },
 ];
 pub fn life(sp: usize) -> &'static Life { let id = SPECIES[sp].id; LIFE.iter().find(|x| x.id == id).unwrap() }
 /// may this species sit in this habitat?

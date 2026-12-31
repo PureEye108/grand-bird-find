@@ -2,7 +2,8 @@
 const KEY='@KEY@';
 const $=(i)=>document.getElementById(i);
 const dec=(p,n)=>new TextDecoder().decode(new Uint8Array(wasm_memory.buffer,p,n).slice());
-const get=(k)=>{try{return localStorage.getItem(KEY+':'+k)}catch(e){return null}},put=(k,v)=>{try{localStorage.setItem(KEY+':'+k,v)}catch(e){}};
+const get=(k)=>{try{return localStorage.getItem(KEY+':'+k)}catch(e){return null}},put=(k,v)=>{for(let i=0;i<40;i++){try{localStorage.setItem(KEY+':'+k,v);return}catch(e){if(k!=='save.txt')return;const q=Object.keys(localStorage).filter(x=>x.startsWith(KEY+':my_'));if(!q.length)return;localStorage.removeItem(q[0])}}};
+const APP=@APP@;
 let mem={};
 function lang(){const m=/(^|\n)lang=(\d)/.exec(get('save.txt')||'');if(m)return m[2]==='1';let q='';try{q=localStorage.getItem('site-lang')||''}catch(e){}if(q&&location.hostname.endsWith('pureeye.art'))return q==='vn';return (navigator.language||'').toLowerCase().startsWith('vi')}
 let VI=lang(),fingers=matchMedia('(pointer:coarse)').matches&&!matchMedia('(any-pointer:fine)').matches,answer=null;
@@ -11,13 +12,14 @@ addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&(e.movementX||e.m
 // as fine as the screen, but not more than 2 points and 1440 lines
 window.GBF_DPR=()=>Math.max(.5,Math.min(window.devicePixelRatio||1,2,1440/Math.max(200,$('glcanvas').clientHeight)));
 // ---- the flute: a file that plays while it loads
-const M=@FLUTE@;let au=null,gain=null,ctx=null,piece=-1,over=false,want=false;
+const M=@FLUTE@;let au=null,gain=null,ctx=null,piece=-1,over=false,want=false,old='';
 function flute(n,v){
  if(!M.length)return 0;
  if(!au){au=new Audio();au.preload='auto';au.addEventListener('ended',()=>{over=true});au.addEventListener('error',()=>{setTimeout(()=>{if(piece>=0)over=true},20000)});
   try{ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.gain.value=0;ctx.createMediaElementSource(au).connect(gain);gain.connect(ctx.destination)}catch(e){gain=null}}
  if(over){over=false;piece=-1;return 1}
- if(n!==piece){piece=n;const ogg=au.canPlayType('audio/ogg; codecs="vorbis"');au.src=M[n]+(ogg?'.ogg':'.mp3');want=true;go()}
+ if(n!==piece){piece=n;const ogg=au.canPlayType('audio/ogg; codecs="vorbis"');const u=M[n]+(ogg?'.ogg':'.mp3');want=true;
+  if(APP)fetch(u).then(r=>r.blob()).then(b=>{if(piece!==n)return;if(old)URL.revokeObjectURL(old);old=au.src=URL.createObjectURL(new Blob([b],{type:ogg?'audio/ogg':'audio/mpeg'}));go()}).catch(()=>{});else{au.src=u;go()}}
  if(gain)gain.gain.value=v;else au.volume=Math.min(1,v);
  return 0}
 function go(){if(au&&want&&!document.hidden){const p=au.play();if(p)p.then(()=>{want=false}).catch(()=>{})}}
@@ -29,12 +31,12 @@ miniquad_add_plugin({name:'gbf',version:1,register_plugin:function(o){const e=o.
   const b=mem[k];delete mem[k];new Uint8Array(wasm_memory.buffer,o,max).set(b.subarray(0,max));return b.length};
  e.gbf_put=(k,kn,v,n)=>put(dec(k,kn),dec(v,n));
  e.gbf_photo=(k,kn,v,w,h)=>{k=dec(k,kn);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(wasm_memory.buffer,v,w*h*4).slice(),w,h),0,0);
-  const d=document.createElement('canvas');d.width=540;d.height=360;const x=d.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,540,360);put(k,d.toDataURL('image/jpeg',.82))};
+  const d=document.createElement('canvas');d.width=540;d.height=360;const x=d.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,540,360);put(k,d.toDataURL('image/jpeg',.7))};
  e.gbf_pixels=(o,w,h)=>{const f=gl.getParameter(gl.FRAMEBUFFER_BINDING);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(wasm_memory.buffer,o,w*h*4));gl.bindFramebuffer(gl.FRAMEBUFFER,f)};
  e.gbf_info=()=>(fingers?1:0)|(VI?2:0)|(document.pointerLockElement?4:0);
  e.gbf_open=(k,n)=>{const u=dec(k,n);if(/^https:\/\//.test(u))window.open(u,'_blank','noopener')};
  e.gbf_full=(v)=>{try{if(v){const p=document.documentElement.requestFullscreen();if(p)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}else if(document.fullscreenElement)document.exitFullscreen()}catch(e){}};
- e.gbf_do=(w)=>{if(w===0){$('wait').classList.add('gone');window.GBF_READY=performance.now();setTimeout(()=>$('glcanvas').focus(),50)}else if(document.referrer&&history.length>1)history.back();else location.href='./'};
+ e.gbf_do=(w)=>{if(w===0){$('wait').classList.add('gone');window.GBF_READY=performance.now();setTimeout(()=>$('glcanvas').focus(),50)}else if(APP){if(window.GBFApp)window.GBFApp.quit();else location.reload()}else if(document.referrer&&history.length>1)history.back();else location.href='./'};
  e.gbf_ask=(p,n)=>{answer=null;const i=$('askt');$('askl').textContent=VI?'Bạn tên gì?':'What is your name?';i.value=dec(p,n);$('ask').classList.add('on');setTimeout(()=>i.focus(),30)};
  e.gbf_answer=(o,max)=>{if(answer===null)return -1;const b=new TextEncoder().encode(answer).slice(0,max);new Uint8Array(wasm_memory.buffer,o,max).set(b);answer=null;return b.length};
  e.gbf_flute=flute;
