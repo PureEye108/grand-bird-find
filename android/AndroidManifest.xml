@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="art.pureeye.grandbirdfind" android:versionCode="500" android:versionName="0.5.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="art.pureeye.grandbirdfind" android:versionCode="501" android:versionName="0.5.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
     <application android:label="@string/app" android:icon="@mipmap/icon" android:allowBackup="true" android:hardwareAccelerated="true" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
-        <activity android:name=".Main" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|density|uiMode">
+        <activity android:name=".Main" android:windowSoftInputMode="stateHidden|adjustNothing" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

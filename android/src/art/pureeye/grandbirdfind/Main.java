@@ -6,8 +6,10 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -66,6 +68,17 @@ public class Main extends Activity {
                 }
             }
 
+            /** Android stopped the picture process, for example because memory was short: start again, the game has saved. */
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                android.util.Log.w("GrandBirdFind", "picture process gone, crash=" + (Build.VERSION.SDK_INT >= 26 && d.didCrash()));
+                ((ViewGroup) v.getParent()).removeView(v);
+                v.destroy();
+                web = null;
+                recreate();
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (HOST.equals(r.getUrl().getHost())) {
@@ -116,6 +129,9 @@ public class Main extends Activity {
     }
 
     void hideBars() {
+        if (web == null) {
+            return;
+        }
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
@@ -130,12 +146,17 @@ public class Main extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        web.onPause();
+        if (web != null) {
+            web.onPause();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (web == null) {
+            return;
+        }
         web.onResume();
         hideBars();
     }
@@ -143,6 +164,9 @@ public class Main extends Activity {
     /** Back: the same as the key Esc in the game, so it never closes the game by mistake. */
     @Override
     public void onBackPressed() {
+        if (web == null) {
+            return;
+        }
         web.evaluateJavascript("(function(){for(const t of ['keydown','keyup'])setTimeout(()=>document.getElementById('glcanvas').dispatchEvent(new KeyboardEvent(t,{key:'Escape',code:'Escape',keyCode:27,bubbles:true})),t==='keyup'?120:0)})()", null);
     }
 }
