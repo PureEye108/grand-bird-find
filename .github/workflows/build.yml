@@ -100,7 +100,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: rustup target add wasm32-unknown-unknown && ./web/app.sh /tmp/www
+      - name: the program and the spoken words
+        run: |
+          rustup target add wasm32-unknown-unknown; mkdir -p /tmp/v/en /tmp/v/vi
+          sudo apt-get install -y ffmpeg > /dev/null; mkdir -p /tmp/o; for g in en vi; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" https://pureeye.art/learn/voice/voice-$g.tar | tar xf - -C /tmp/o; for f in /tmp/o/$g/*.ogg; do ffmpeg -v error -y -i "$f" -b:a 48k /tmp/v/$g/$(basename "$f" .ogg).mp3; done; done
+          VOICES=/tmp/v ./web/app.sh /tmp/www
       - name: the app, signed with a key for this test only
         run: |
           B=$(ls -d $ANDROID_HOME/build-tools/3[456]* | sort -V | tail -1); P=$(ls -d $ANDROID_HOME/platforms/android-3[4-9]* | sort -V | head -1); echo "$B $P"

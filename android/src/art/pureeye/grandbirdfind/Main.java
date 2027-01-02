@@ -120,6 +120,7 @@ public class Main extends Activity {
         TYPES.put("ogg", "audio/ogg");
         TYPES.put("webp", "image/webp");
         TYPES.put("png", "image/png");
+        TYPES.put("mp3", "audio/mpeg");
         TYPES.put("jpg", "image/jpeg");
         TYPES.put("woff2", "font/woff2");
     }

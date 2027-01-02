@@ -9,4 +9,9 @@ sed -i.bak "s/\.bin?v=app/.bin/" "$1/grand-bird-learning.html" && rm -f "$1/gran
 for n in 1 2 3 4; do
   if [ -n "$FLUTE_DIR" ]; then cp "$FLUTE_DIR/$n.${EXT:-ogg}" "$1/flute/"; else curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" -o "$1/flute/$n.${EXT:-ogg}" "https://pureeye.art/learn/flute/$n.${EXT:-ogg}"; fi
 done
-ls -laR "$1"
+# VOICES=folder with voice/en and voice/vi (mp3): the spoken words go into the app, so it speaks without internet. Else it takes them from the website.
+if [ -n "$VOICES" ]; then
+  mkdir -p "$1/voice" && cp -r "$VOICES/en" "$VOICES/vi" "$1/voice/"
+  sed -i.bak "s#'https://pureeye.art/learn/voice/'#'voice/'#" "$1/grand-bird-learning.html" && rm -f "$1/grand-bird-learning.html.bak"
+fi
+ls -la "$1"
