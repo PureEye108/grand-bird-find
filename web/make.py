@@ -4,11 +4,11 @@ import gzip,sys,os,json
 wasm=open(sys.argv[1],'rb').read(); out=sys.argv[2]; a=sys.argv[3:]
 site='site' in a; test='test' in a; app='app' in a; a=[x for x in a if x not in('site','test','app')]
 os.makedirs(out,exist_ok=True); N='grand-bird-learning'
-V=os.environ.get('SITE_VERSION','0.2'); gz=gzip.compress(wasm,9)
+V=os.environ.get('SITE_VERSION','0.7.8'); gz=gzip.compress(wasm,9)
 js=open('web/sound.js').read()+';var sf_ok=1;'+open('web/mq_js_bundle.js').read()
 fl=[a[0].rstrip('/')+'/'+n for n in('1','3','2','4')] if a else []
-glue=open('web/glue.js').read().replace('@KEY@','gbf_test' if test else 'gbf').replace('@APP@','true' if app else 'false').replace('@FLUTE@',json.dumps(fl)).replace('@SIZE@',str(len(gz)))
-T='Grand Bird Learning - Papercraft'; D='Interactive learning software about real birds of Vietnam, India, Kenya, Costa Rica, Scotland, Japan and Australia, in a small, cute 3D world. Walk quietly, listen, take a photo and say the name. Learn where each bird lives. English and Vietnamese. Free, no ads.'
+glue=open('web/glue.js').read().replace('@KEY@','gbf_test' if test else 'gbf').replace('@APP@','true' if app else 'false').replace('@FLUTE@',json.dumps(fl)).replace('@VOICE@',json.dumps('voice/')).replace('@SIZE@',str(len(gz)))
+T='Grand Bird Learning - Papercraft'; D='Interactive learning software about real birds of Vietnam, India, Kenya, Tanzania, Costa Rica, Scotland, Japan and Australia, in a small, cute 3D world. Walk quietly, listen, take a photo and say the name. Learn where each bird lives. English, Vietnamese, Chinese, Japanese and Korean. Free, no ads.'
 head='<meta name="robots" content="noindex,nofollow">' if test else ''
 if site:
     U='https://pureeye.art/learn/'+N

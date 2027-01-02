@@ -11,17 +11,24 @@ use macroquad::math::*;
 struct Model { body: usize, head: usize, fly: usize, fly_head: usize, wing: Option<usize>, pivot: Vec3, fly_pivot: Vec3, shoulder: Vec3 }
 struct ChunkId { id: usize, c: Vec3, r: f32, size: u8, mid: Vec2 }
 
-pub struct View3 { wide: bool,
+pub struct View3 { /// for the tide
+    pub month: usize, wide: bool, /// tests: no picture is drawn
+    pub blind: bool,
     pub gfx: Gfx, chunks: Vec<ChunkId>, far: usize, sky: usize, sky_h: f32,
     hi: Vec<Option<Model>>, lo: Vec<Option<Model>>,
-    person: [usize; 4], teacher: [usize; 4], bike: [usize; 2], cars: [usize; 4], junk: [usize; 4], pub person_look: people::Look, branch: usize, boulder: usize,
+    person: [usize; 4], teacher: [usize; 4], nam: [usize; 4], bike: [usize; 2], rau: [usize; 4], cars: [usize; 7], boats: [usize; 3], folk: Vec<usize>, junk: [usize; 4], pub person_look: people::Look, branch: usize, boulder: usize,
     pub env: Env, pub night: f32, pub tris: usize, /// brightness of the picture in the camera
-    pub expo: f32,
+    pub expo: f32, /// how far the head of a big animal is down
+    pub nod: f32,
 }
 
 const FILL: f32 = 0.30;
 
 /// one picture to draw
+/// where Rau stands at the river of Hoi An
+pub fn rau_at() -> Vec3 { let p = crate::hoian::port(); let (x, z) = (p.x + 1.1, p.z + 2.0); vec3(x, crate::place::height(crate::hoian::K, x, z) + 0.06, z) }
+/// where the teacher stands at the school
+pub fn porch() -> Vec3 { Outing::door() + vec3(0.2, 0.33, 2.2) }
 pub struct Cam { pub pos: Vec3, pub dir: Vec3, pub fov: f32, pub focus: f32, pub blur: f32 }
 
 pub fn light(kind: usize, hour: f32) -> (Env, f32, f32) {
@@ -65,11 +72,20 @@ impl View3 {
         bm.blob(vec3(0.0, -0.36, 0.0), vec3(0.62, 0.40, 0.85), 2, 0.14, 5, &|_, n| if n.y > 0.55 { [0.66, 0.68, 0.50] } else { mulc([0.52, 0.50, 0.48], 0.86 + 0.16 * n.y) });
         let boulder = gfx.upload(&bm);
         let (s, j) = (crate::things::scooter(), crate::things::jeep());
-        let cars = [gfx.upload(&s.0), gfx.upload(&s.1), gfx.upload(&j.0), gfx.upload(&j.1)];
+        let mut bb = Mesh::new();
+        crate::world::basket_boat(&mut bb, vec3(0.0, 0.03, 0.0), 0.0);
+        let mut fb = Mesh::new();
+        crate::world::boat(&mut fb, Vec3::ZERO, 0.0, false);
+        let mut pd = Mesh::new();
+        pd.prism(vec3(0.0, 0.55, 0.0), vec3(0.0, -0.95, 0.0), 0.022, 0.022, 5, [0.78, 0.62, 0.42], true);
+        pd.boxm(vec3(0.0, -1.10, 0.0), vec3(0.015, 0.24, 0.10), [0.72, 0.55, 0.36]);
+        let cars = [gfx.upload(&s.0), gfx.upload(&s.1), gfx.upload(&j.0), gfx.upload(&j.1), gfx.upload(&bb), gfx.upload(&fb), gfx.upload(&pd)];
+        let boats = [gfx.upload(&crate::hoian::traveller(0)), gfx.upload(&crate::hoian::traveller(1)), gfx.upload(&crate::hoian::traveller(2))];
+        let folk: Vec<usize> = (0..crate::vibe::KINDS).map(|k| gfx.upload(&crate::vibe::folk_mesh(k))).collect();
         let junk = [gfx.upload(&crate::things::rubbish(0)), gfx.upload(&crate::things::rubbish(1)), gfx.upload(&crate::things::rubbish(2)), gfx.upload(&crate::things::snare())];
-        let tb = people::build(&people::Look { who: 3, shirt: 6, pants: 1, hat: 0, hatc: 0 });
-        let teacher = [gfx.upload(&tb.torso), gfx.upload(&tb.head), gfx.upload(&tb.arm), gfx.upload(&tb.leg)];
-        let mut v = View3 { wide: false, gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, bike, cars, junk, person_look: people::Look::default(), branch, boulder, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
+        let mut up = |b: people::Body| [gfx.upload(&b.torso), gfx.upload(&b.head), gfx.upload(&b.arm), gfx.upload(&b.leg)];
+        let (teacher, nam, rau) = (up(people::anni()), up(people::nam(0)), up(people::rau()));
+        let mut v = View3 { nod: 0.0, month: 0, wide: false, blind: false, gfx, chunks: vec![], far, sky, sky_h: -99.0, hi: (0..SPECIES.len()).map(|_| None).collect(), lo: (0..SPECIES.len()).map(|_| None).collect(), person, teacher, nam, bike, rau, cars, boats, folk, junk, person_look: people::Look::default(), branch, boulder, env: light(0, 7.0).0, night: 0.0, tris: 0, expo: 1.0 };
         v.dress(people::Look::default());
         v
     }
@@ -87,6 +103,8 @@ impl View3 {
             c.mesh = Mesh::new();
         }
         self.wide = p.kind == 0;
+        let b = people::nam(p.kind);
+        for (i, m) in [&b.torso, &b.head, &b.arm, &b.leg].into_iter().enumerate() { self.gfx.replace(self.nam[i], m); }
         self.gfx.replace(self.far, &p.far);
         p.far = Mesh::new();
         self.sky_h = -99.0;
@@ -96,7 +114,7 @@ impl View3 {
         let has = if hi { self.hi[sp].is_some() } else { self.lo[sp].is_some() };
         if !has {
             let id = SPECIES[sp].id;
-            let p = if SPECIES[sp].animal { animals::build(id, hi) } else { species::build(id, hi) };
+            let p = if crate::beasts::is(id) { crate::beasts::build(id, hi) } else if SPECIES[sp].animal { animals::build(id, hi) } else { species::build(id, hi) };
             let g = &mut self.gfx;
             let m = Model { body: g.upload(&p.body), head: g.upload(&p.head), fly: g.upload(&p.fly), fly_head: g.upload(&p.fly_head), wing: if p.wing.v.is_empty() { None } else { Some(g.upload(&p.wing)) }, pivot: p.pivot, fly_pivot: p.fly_pivot, shoulder: p.shoulder };
             if hi { self.hi[sp] = Some(m) } else { self.lo[sp] = Some(m) }
@@ -107,9 +125,22 @@ impl View3 {
     pub fn bird(&mut self, items: &mut Vec<Item>, sp: usize, hi: bool, at: Vec3, yaw: f32, head: f32, bob: f32, flap: Option<f32>) {
         let id = SPECIES[sp].id;
         let night = self.night;
-        let m = self.model(sp, hi);
+        self.model(sp, hi);
+        let m = if hi { self.hi[sp].as_ref().unwrap() } else { self.lo[sp].as_ref().unwrap() };
         let base = Mat4::from_translation(at) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(bob);
         let mut put = |mesh: usize, model: Mat4| items.push(Item { mesh, model, shadow: true, fill: FILL * (1.0 - 0.7 * night) });
+        if crate::beasts::is(id) {
+            // four legs from one piece; they swing when it walks
+            put(m.body, base);
+            put(m.head, base * Mat4::from_translation(m.pivot) * Mat4::from_rotation_y(head * if id == "lion" { 0.6 } else { 0.35 }) * Mat4::from_rotation_z(self.nod));
+            if id == "lion" { return; }
+            let w = m.wing.unwrap();
+            for (j, h) in [m.shoulder, m.fly_pivot].into_iter().enumerate() { for s in [1.0f32, -1.0] {
+                let a = match flap { Some(f) => f * if (j == 0) == (s > 0.0) { 0.42 } else { -0.42 }, None => if (j == 0) == (s > 0.0) { 0.03 } else { -0.04 } };
+                put(w, base * Mat4::from_translation(vec3(h.x, h.y, h.z * s)) * Mat4::from_rotation_z(a) * Mat4::from_scale(vec3(1.0, 1.0, s)));
+            } }
+            return;
+        }
         match flap {
             Some(f) if m.wing.is_some() => {
                 put(m.fly, base);
@@ -126,10 +157,10 @@ impl View3 {
         }
     }
 
-    pub fn hero(&mut self, items: &mut Vec<Item>, at: Vec3, yaw: f32, walk: f32, speed: f32, crouch: f32, flat: f32, bike: bool, t: f32) {
+    pub fn hero(&mut self, items: &mut Vec<Item>, who: u8, at: Vec3, yaw: f32, walk: f32, speed: f32, crouch: f32, flat: f32, bike: bool, t: f32) {
         let base = Mat4::from_translation(at) * Mat4::from_rotation_y(yaw);
         let mut put = |mesh: usize, m: Mat4| items.push(Item { mesh, model: m, shadow: true, fill: 0.0 });
-        let [torso, head, arm, leg] = self.person;
+        let [torso, head, arm, leg] = if who == 1 { self.teacher } else if who == 2 { self.nam } else { self.person };
         let flip = Mat4::from_scale(vec3(1.0, 1.0, -1.0));
         if bike {
             let ph = walk * 1.6;
@@ -175,27 +206,53 @@ impl View3 {
             let sq = 1.0 - down / 0.46;
             put(leg, base * f * Mat4::from_translation(vec3(-0.06 * crouch, 0.46 * sq + 0.02 * hop, 0.095)) * Mat4::from_rotation_z(a * s) * Mat4::from_scale(vec3(1.0, sq, 1.0)));
             // hands near the camera on the breast while standing, swinging while walking
-            let hold = 1.0 - sw.min(1.0);
+            let hold = (1.0 - sw.min(1.0)) * if who == 0 { 1.0 } else { 0.35 };
             put(arm, body * f * Mat4::from_translation(people::SHOULDER) * Mat4::from_rotation_y(0.55 * hold) * Mat4::from_rotation_z(-a * 0.9 * s + 0.62 * hold) * Mat4::from_rotation_x(-0.10));
         }
     }
 
     /// cars, their driver, the teacher at the school, rubbish and traps
-    pub fn stuff(&self, items: &mut Vec<Item>, g: &Outing) {
+    pub fn stuff(&self, items: &mut Vec<Item>, g: &Outing, busy: bool) {
         let mut put = |mesh: usize, m: Mat4| items.push(Item { mesh, model: m, shadow: true, fill: 0.0 });
         let flip = Mat4::from_scale(vec3(1.0, 1.0, -1.0));
         for (i, c) in g.cars.iter().enumerate() {
             // looking through the camera: your own vehicle is not in the picture
             if g.drive == Some(i) && g.view != crate::outing::View::Walk { continue; }
+            if c.kind > 1 {
+                let big = c.kind == 3;
+                let base = Mat4::from_translation(c.pos) * Mat4::from_rotation_y(c.yaw) * Mat4::from_rotation_z(c.tilt.x) * Mat4::from_rotation_x(c.tilt.y);
+                put(self.cars[if big { 5 } else { 4 }], base * Mat4::from_scale(Vec3::splat(if big { 0.80 } else { 1.0 })));
+                if g.drive != Some(i) { if !big { put(self.cars[6], base * Mat4::from_translation(vec3(0.1, 0.34, 0.3)) * Mat4::from_rotation_z(1.45)); } continue; }
+                let mut sit = |w: [usize; 4], seat: Vec3, hands: f32, sway: f32| {
+                    let b = base * Mat4::from_translation(seat) * Mat4::from_rotation_y(sway);
+                    put(w[0], b);
+                    put(w[1], b * Mat4::from_translation(people::NECK));
+                    for s in [1.0f32, -1.0] {
+                        let f = if s < 0.0 { flip } else { Mat4::IDENTITY };
+                        put(w[2], b * f * Mat4::from_translation(people::SHOULDER) * Mat4::from_rotation_y(0.15 * s) * Mat4::from_rotation_z(hands + 0.25 * s * sway * 4.0));
+                        put(w[3], b * f * Mat4::from_translation(vec3(0.02, 0.46, 0.095)) * Mat4::from_rotation_z(1.35));
+                    }
+                };
+                if big { sit(self.person, vec3(1.02, 0.17, 0.0), 0.5, 0.0); if g.driver { sit(self.rau, vec3(-1.55, 0.17, 0.0), 0.35, 0.0); } }
+                else {
+                    let a = (c.wheel * 1.7).sin();
+                    sit(self.person, vec3(-0.10, 0.02, 0.0), 1.05, a * 0.16);
+                    put(self.cars[6], base * Mat4::from_translation(vec3(0.62, 0.62, 0.45 * a)) * Mat4::from_rotation_x(-0.75 * a) * Mat4::from_rotation_z(0.35 * (c.wheel * 1.7).cos()));
+                }
+                continue;
+            }
             let jeep = c.kind == 1;
             let base = Mat4::from_translation(c.pos) * Mat4::from_rotation_y(c.yaw) * Mat4::from_rotation_z(c.tilt.x) * Mat4::from_rotation_x(c.tilt.y) * if jeep || g.drive == Some(i) { Mat4::IDENTITY } else { Mat4::from_rotation_x(-0.16) };
             put(self.cars[if jeep { 2 } else { 0 }], base);
             let ws: &[Vec3] = if jeep { &crate::things::JEEP_WHEELS } else { &crate::things::SCOOTER_WHEELS };
             let r = if jeep { 0.36 } else { 0.24 };
             for w in ws { put(self.cars[if jeep { 3 } else { 1 }], base * Mat4::from_translation(*w) * Mat4::from_rotation_y(if w.x > 0.0 { -c.steer * 0.42 } else { 0.0 }) * Mat4::from_rotation_z(-c.wheel / r)); }
-            if g.drive == Some(i) {
-                let [torso, head, arm, leg] = self.person;
-                let seat = if jeep { vec3(-0.36, 0.42, 0.32) } else { vec3(-0.24, 0.26, 0.0) };
+            for who in 0..2 {
+                // who 0: the person; who 1: Nam at the wheel
+                if g.drive != Some(i) || who == 1 && !g.driver { continue; }
+                let wheel = who == 1 || !g.driver;
+                let [torso, head, arm, leg] = if who == 1 { self.nam } else { self.person };
+                let seat = if jeep { vec3(-0.36, 0.42, if wheel { 0.32 } else { -0.32 }) } else { vec3(-0.24, 0.26, 0.0) };
                 let hip = vec3(0.0, 0.46, 0.0);
                 let b = base * Mat4::from_translation(seat);
                 let lean = Mat4::from_translation(hip) * Mat4::from_rotation_z(if jeep { 0.06 } else { -0.10 }) * Mat4::from_translation(-hip);
@@ -203,32 +260,54 @@ impl View3 {
                 put(head, b * lean * Mat4::from_translation(people::NECK) * Mat4::from_rotation_y(-c.steer * 0.35) * Mat4::from_rotation_z(0.06));
                 for s in [1.0f32, -1.0] {
                     let f = if s < 0.0 { flip } else { Mat4::IDENTITY };
-                    put(arm, b * lean * f * Mat4::from_translation(people::SHOULDER) * Mat4::from_rotation_y(0.10) * Mat4::from_rotation_z(1.20 + s * c.steer * 0.18) * Mat4::from_scale(vec3(1.0, 1.12, 1.0)));
+                    put(arm, b * lean * f * Mat4::from_translation(people::SHOULDER) * Mat4::from_rotation_y(0.10) * Mat4::from_rotation_z(if wheel { 1.20 + s * c.steer * 0.18 } else { 0.62 }) * Mat4::from_scale(vec3(1.0, 1.12, 1.0)));
                     put(leg, b * f * Mat4::from_translation(hip + vec3(0.02, 0.0, 0.095)) * Mat4::from_rotation_z(if jeep { 1.30 } else { 0.85 }));
                 }
             }
         }
         for (i, p) in g.trash.iter().enumerate() { put(self.junk[i % 3], Mat4::from_translation(*p) * Mat4::from_rotation_y(i as f32 * 2.1) * Mat4::from_scale(Vec3::splat(1.5))); }
         for (i, p) in g.snares.iter().enumerate() { put(self.junk[3], Mat4::from_translation(*p) * Mat4::from_rotation_y(i as f32 * 1.7)); }
-        if g.place.kind == 0 && !g.is_night() {
+        // Nam waits beside his jeep
+        if let Some((at, yaw)) = g.cars.iter().any(|c| c.kind == 1).then_some(g.nam).filter(|_| !g.driver && !g.is_night()) {
+            let d = Outing::dir(yaw, 0.0);
+            let p = at + vec3(-d.z, 0.0, d.x) * -1.35 + d * 0.9;
+            let p = vec3(p.x, g.floor(p.x, p.z), p.z);
+            let v = g.pos - p;
+            self.stand(items, self.nam, p, if v.length() < 14.0 { Outing::yaw_to(v) } else { yaw }, v.length() < 12.0, g.t);
+        }
+        let late = g.hour > 22.0 || g.hour < 5.3;
+        for f in g.folk.iter().filter(|_| !late) { let (p, d) = crate::vibe::folk_at(g.place.kind, f); if p.distance(g.pos) > 150.0 { continue; } let k = f[3] as usize; let w = f[1] * 4.2; let wheel = k == 5 || k == 6; items.push(Item { mesh: self.folk[k], shadow: true, fill: 0.0, model: Mat4::from_translation(p + Vec3::Y * if wheel { 0.0 } else { 0.035 * w.sin().abs() }) * Mat4::from_rotation_y(Outing::yaw_to(d)) * Mat4::from_rotation_x(if wheel { 0.0 } else { 0.035 * w.sin() }) }); }
+        for b in &g.boats { let (p, d) = Outing::boat_at(b); let k = b[3] as usize; let w = g.t * 1.3 + b[0]; items.push(Item { mesh: self.boats[k], shadow: true, fill: 0.0, model: Mat4::from_translation(p + Vec3::Y * 0.03 * w.sin()) * Mat4::from_rotation_y(Outing::yaw_to(d) + if k == 0 { 0.22 * (g.t * 1.6 + b[2]).sin() } else { 0.0 }) * Mat4::from_rotation_z(0.02 * (w * 0.8).sin()) * Mat4::from_rotation_x(0.03 * (w * 0.7).cos()) }); }
+        // Rau waits at the steps
+        if g.place.kind == crate::hoian::K && !(g.driver && g.afloat()) {
+            let p = rau_at();
+            let v = g.pos - p;
+            self.stand(items, self.rau, p, if v.length() < 16.0 { Outing::yaw_to(v) } else { 0.3 }, v.length() < 14.0, g.t + 2.0);
+        }
+        if g.place.kind == 0 && !g.is_night() && !busy {
             // she stands on the porch and waves
-            let p = Outing::door() + vec3(0.2, 0.33, 2.2);
+            let p = porch();
             let v = g.pos - p;
             let yaw = if v.length() < 14.0 { Outing::yaw_to(v) } else { 0.0 };
-            let b = Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
-            let [torso, head, arm, leg] = self.teacher;
-            put(torso, b);
-            put(head, b * Mat4::from_translation(people::NECK) * Mat4::from_rotation_z(0.03 + (g.t * 1.1).sin() * 0.03));
-            for s in [1.0f32, -1.0] {
-                let f = if s < 0.0 { flip } else { Mat4::IDENTITY };
-                put(leg, b * f * Mat4::from_translation(vec3(0.0, 0.46, 0.095)));
-                let up = s > 0.0 && v.length() < 16.0;
-                put(arm, b * f * Mat4::from_translation(people::SHOULDER) * if up { Mat4::from_rotation_x(-2.5 + (g.t * 6.0).sin() * 0.28) } else { Mat4::from_rotation_x(-0.10) });
-            }
+            self.stand(items, self.teacher, p, yaw, v.length() < 16.0, g.t);
+        }
+    }
+    /// somebody stands here, and waves when you come
+    fn stand(&self, items: &mut Vec<Item>, who: [usize; 4], p: Vec3, yaw: f32, wave: bool, t: f32) {
+        let mut put = |mesh: usize, m: Mat4| items.push(Item { mesh, model: m, shadow: true, fill: 0.0 });
+        let b = Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
+        let [torso, head, arm, leg] = who;
+        put(torso, b);
+        put(head, b * Mat4::from_translation(people::NECK) * Mat4::from_rotation_z(0.03 + (t * 1.1).sin() * 0.03));
+        for s in [1.0f32, -1.0] {
+            let f = if s < 0.0 { Mat4::from_scale(vec3(1.0, 1.0, -1.0)) } else { Mat4::IDENTITY };
+            put(leg, b * f * Mat4::from_translation(vec3(0.0, 0.46, 0.095)));
+            put(arm, b * f * Mat4::from_translation(people::SHOULDER) * if s > 0.0 && wave { Mat4::from_rotation_x(-2.5 + (t * 6.0).sin() * 0.28) } else { Mat4::from_rotation_x(-0.10) });
         }
     }
 
     pub fn draw(&mut self, kind: usize, hour: f32, t: f32, cam: &Cam, mut items: Vec<Item>, dust: bool, extra_branch: Option<Mat4>) {
+        if self.blind { return; }
         let (env, night, warm) = light(kind, hour);
         self.env = env;
         self.night = night;
@@ -282,7 +361,8 @@ impl View3 {
             }
         }
         self.tris = all.len();
-        self.gfx.render(&Frame {
+        let tide = if crate::outing::has_sea(kind) { let q = crate::outing::tide(self.month, hour); if q < 0.0 { q * 0.30 } else { q * 0.14 } } else { 0.0 };
+        self.gfx.render(&Frame { tide,
             view, proj, cam: cam.pos, items: &all, env: Env { wind: if zoom { 0.6 } else { 1.0 }, ..env }, time: t, shadow_at: mid, shadow_r: sr,
             dof: (cam.focus, cam.blur), motes: &motes.v, grade: [0.13, 1.08, 1.03 * self.expo],
         });
@@ -297,6 +377,17 @@ impl View3 {
             if px < 1.2 { continue; }
             let hi = px > 70.0;
             let animal = SPECIES[b.sp].animal;
+            let id = SPECIES[b.sp].id;
+            if crate::beasts::is(id) {
+                let gallop = matches!(b.state, State::Fly { from, to, dur, .. } if from.distance(to) / dur > 3.0);
+                let walk = matches!(b.state, State::Fly { .. });
+                // it eats for a while, then looks up; an alarmed animal always looks up
+                let eat = if walk || b.alarm > 0.35 || !crate::beasts::grazes(id) { 0.0 } else { smooth(((g.t * 0.16 + b.seed).sin() + 0.25) / 0.3) };
+                self.nod = -eat * match id { "zebra" => 1.25, "gnu" => 1.05, "buffalo" => 0.75, "gazelle" => 1.55, _ => 0.55 } + if id == "mgiraffe" { 0.04 * (g.t * 0.5 + b.seed).sin() - if walk { 0.10 } else { 0.0 } } else { 0.0 };
+                let f = g.t * if gallop { 11.0 } else { 3.6 } * (1.2 / crate::beasts::middle(id).sqrt()).min(1.4);
+                self.bird(items, b.sp, hi, b.pos + Vec3::Y * if gallop { (f.sin().abs()) * 0.12 } else { 0.0 }, b.yaw, b.head, if gallop { f.sin() * 0.05 } else { 0.0 }, if walk { Some(f.sin() * if gallop { 1.5 } else { 1.0 }) } else { None });
+                continue;
+            }
             match b.state {
                 State::Sit => {
                     let hop = if animal || SPECIES[b.sp].cm > 36.0 { 0.0 } else { ((g.t * 0.8 + b.seed).sin() * 40.0 - 39.0).max(0.0) * SPECIES[b.sp].cm * 0.0010 };

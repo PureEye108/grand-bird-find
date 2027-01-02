@@ -341,7 +341,9 @@ pub fn basket_boat(m: &mut Mesh, c: Vec3, tilt: f32) {
     m.add(&b, Mat4::from_translation(c) * Mat4::from_rotation_x(tilt));
 }
 
-pub fn fishing_boat(m: &mut Mesh, c: Vec3, yaw: f32) {
+pub fn fishing_boat(m: &mut Mesh, c: Vec3, yaw: f32) { boat(m, c, yaw, true) }
+/// with a cabin, or open with benches and painted eyes
+pub fn boat(m: &mut Mesh, c: Vec3, yaw: f32, cabin: bool) {
     let mut b = Mesh::new();
     let hull: C3 = [0.16, 0.45, 0.70];
     let pts = [(-3.2f32, 0.75f32, 0.95f32), (-1.5, 1.05, 0.85), (1.2, 1.0, 0.85), (3.0, 0.45, 1.15), (3.8, 0.05, 1.45)];
@@ -356,7 +358,16 @@ pub fn fishing_boat(m: &mut Mesh, c: Vec3, yaw: f32) {
         b.quad(vec3(w[0].0, 0.6, -w[0].1 * 0.9), vec3(w[1].0, 0.6, -w[1].1 * 0.9), vec3(w[1].0, 0.6, w[1].1 * 0.9), vec3(w[0].0, 0.6, w[0].1 * 0.9), [0.78, 0.62, 0.42]);
     }
     b.quad(vec3(-3.2, -0.3, -0.41), vec3(-3.2, -0.3, 0.41), vec3(-3.2, 0.95, 0.75), vec3(-3.2, 0.95, -0.75), hull);
-    b.boxm(vec3(-1.6, 1.25, 0.0), vec3(0.9, 0.65, 0.65), [0.96, 0.95, 0.90]);
-    b.boxm(vec3(-1.6, 1.95, 0.0), vec3(1.05, 0.06, 0.80), [0.92, 0.55, 0.25]);
+    if cabin {
+        b.boxm(vec3(-1.6, 1.25, 0.0), vec3(0.9, 0.65, 0.65), [0.96, 0.95, 0.90]);
+        b.boxm(vec3(-1.6, 1.95, 0.0), vec3(1.05, 0.06, 0.80), [0.92, 0.55, 0.25]);
+    } else {
+        for x in [-1.9f32, -0.25, 1.35] { b.boxm(vec3(x, 0.72, 0.0), vec3(0.17, 0.05, 0.86), [0.66, 0.48, 0.32]); }
+        for s in [-1.0f32, 1.0] { b.blob(vec3(3.02, 0.76, 0.42 * s), vec3(0.20, 0.12, 0.05), 1, 0.0, 1, &|_, _| [0.98, 0.97, 0.92]); b.blob(vec3(3.06, 0.76, 0.46 * s), vec3(0.08, 0.08, 0.04), 1, 0.0, 1, &|_, _| [0.10, 0.10, 0.12]); }
+        // motor and handle at the back
+        b.boxm(vec3(-3.30, 1.02, 0.0), vec3(0.18, 0.22, 0.15), [0.24, 0.26, 0.30]);
+        b.prism(vec3(-3.35, 0.9, 0.0), vec3(-3.60, -0.9, 0.0), 0.05, 0.05, 5, [0.30, 0.32, 0.36], true);
+        b.prism(vec3(-3.15, 1.12, 0.0), vec3(-2.45, 1.16, 0.12), 0.025, 0.025, 5, [0.20, 0.20, 0.22], true);
+    }
     m.add(&b, Mat4::from_translation(c) * Mat4::from_rotation_y(yaw));
 }

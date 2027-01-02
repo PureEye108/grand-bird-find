@@ -281,3 +281,53 @@ Baloo 2 by Ek Type, SIL Open Font License 1.1 (scripts.sil.org/OFL).
 
 PROGRAM PARTS
 Rust, macroquad, miniquad, quad-snd (Fedor Logachev and others), lewton, zune-jpeg: MIT / Apache 2.0 / Zlib licences.
+
+LANGUAGES (since 0.6)
+  Chinese (simplified), Japanese and Korean were translated by Claude (AI) and have not been checked by native speakers yet.
+  Species names in these languages: Wikidata (CC0) and iNaturalist. About 75 Korean names and a few Chinese and Japanese ones
+  were not in these lists and are translations.
+  Fonts: Noto Sans SC (Google, Adobe), M PLUS Rounded 1c (The M+ FONTS Project), Jua (Woowahan Brothers), all under the
+  SIL Open Font License 1.1, reduced to the letters that are needed.
+
+ANNI, NAM AND THEIR VOICES (since 0.7)
+Anni (teacher) and Nam (guide) are invented people, drawn by code. Their voices are made by computer programs, not by real
+speakers: English with Qwen3-TTS 1.7B (Alibaba Qwen team, Apache 2.0), Vietnamese with VieNeu-TTS v3 Turbo (Apache 2.0).
+What they say about animals and habitats are the same checked texts as on the cards. The wildlife centre, its box of
+bulbuls and the ride are invented for learning.
+
+Hoi An (version 0.7.5)
+Bird numbers for each month: GBIF.org, records within 8 km of 15.888 N, 108.351 E, read 2 January 2027.
+Photos: Common Kingfisher (c) Andrew Bazdyrev, CC BY, iNaturalist. White-breasted Waterhen (c) Joshua Chen, CC BY, iNaturalist. Common Myna (c) Zoltan Stekkelpak, CC0, iNaturalist. Little Egret and Scaly-breasted Munia: Phung Quang Hung.
+Calls (cut, low noise taken out): Common Kingfisher (c) Jeremy Barker, CC BY. Little Egret (c) Yves Bas, CC BY. White-breasted Waterhen (c) Cheryl Stinchcomb, CC BY. Scaly-breasted Munia (c) Sam Hambly, CC BY. Common Myna (c) Matteo Bellucci, CC BY. All from iNaturalist.
+The houses are made up (since 0.7.7 the island has a real outline, see below). Rau is an invented person.
+
+Hoi An as an island, and the Serengeti (version 0.7.7)
+The outline of the island: An Hoi, way 689733437, (c) OpenStreetMap contributors, Open Database License (ODbL) 1.0,
+openstreetmap.org/copyright. Made smaller and turned. Houses, bridges and fields on it are our own design.
+Bird numbers for each month, Hoi An: GBIF.org, records within 15 km of 15.888 N, 108.351 E, read 2 January 2027.
+Animal numbers for each month, Serengeti: GBIF.org, records between 3.2 S and 1.4 S, 34.2 E and 35.5 E, read 2 January 2027.
+The land of the Serengeti in this software is made up. Mr Juma is an invented person.
+Rule "stay in the car": park rules of Serengeti National Park (TANAPA). Giraffe names: IUCN report of 21 August 2025.
+Red List words: IUCN, as shown by iNaturalist; Masai Giraffe: assessment of 2019.
+Photos and calls (cut, loudness changed; the photo of the giraffe has a soft border added):
+  Eastern Cattle Egret: photo © Andrew Lai (CC BY), iNaturalist, https://www.inaturalist.org/observations/198407321
+  Spotted Dove: photo © Daval Davis (CC BY), iNaturalist, https://www.inaturalist.org/observations/256814502
+  Spotted Dove: call © Sam Hambly (CC BY), iNaturalist, https://www.inaturalist.org/observations/194270206
+  African Savanna Elephant: photo © dhfischer (CC BY), iNaturalist, https://www.inaturalist.org/observations/58665742
+  African Savanna Elephant: call © Tuoichen (CC BY), iNaturalist, https://www.inaturalist.org/observations/48825579
+  Masai Giraffe: photo © Darren Obbard (CC BY), iNaturalist, https://www.inaturalist.org/observations/154740030
+  Plains Zebra: photo © Jean-Paul Boerekamps (CC0), iNaturalist, https://www.inaturalist.org/observations/58970711
+  Plains Zebra: call © Christine Stone (CC0), iNaturalist, https://www.inaturalist.org/observations/293825875
+  Common Wildebeest: photo © Peter Archdale (CC BY), iNaturalist, https://www.inaturalist.org/observations/123936784
+  Common Wildebeest: call © Jono (CC BY), iNaturalist, https://www.inaturalist.org/observations/391056098
+  Lion: photo © Dave Brown (CC0), iNaturalist, https://www.inaturalist.org/observations/95286309
+  Lion: call © abotto (CC BY), iNaturalist, https://www.inaturalist.org/observations/334660060
+  Cheetah: photo © Karim Haddad (CC BY), iNaturalist, https://www.inaturalist.org/observations/36979517
+  African Buffalo: photo © Brooke Smith (CC BY), iNaturalist, https://www.inaturalist.org/observations/65556131
+  Hippopotamus: photo © Morten Ross (CC BY), iNaturalist, https://www.inaturalist.org/observations/111237080
+  Hippopotamus: call © Tuoichen (CC BY), iNaturalist, https://www.inaturalist.org/observations/47189274
+  Thomson's Gazelle: photo © Biray Pinar (CC BY), iNaturalist, https://www.inaturalist.org/observations/254315347
+  Common Warthog: photo © Sunny Zhang (CC0), iNaturalist, https://www.inaturalist.org/observations/216711983
+  Common Ostrich: photo © Jan Ebr & Ivana Ebrová (CC BY), iNaturalist, https://www.inaturalist.org/observations/112650969
+  Secretarybird: photo © Tristan Jobin (CC BY), iNaturalist, https://www.inaturalist.org/observations/285308541
+  Black-winged Stilt: photo Phung Quang Hung

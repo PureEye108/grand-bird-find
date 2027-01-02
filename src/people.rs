@@ -28,9 +28,19 @@ pub struct Body { pub torso: Mesh, pub head: Mesh, /// left and right are the sa
 
 fn ring(y: f32, rx: f32, rz: f32) -> Ring { Ring { c: vec3(0.0, y, 0.0), u: vec3(rx, 0.0, 0.0), v: vec3(0.0, 0.0, rz) } }
 
-pub fn build(l: &Look) -> Body {
-    let (skin, hair, long) = PEOPLE[l.who % 6];
-    let (shirt, pants) = (CLOTH[l.shirt % 8], PANTS[l.pants % 6]);
+pub fn build(l: &Look) -> Body { make(l, 0) }
+/// Anni, the teacher: fair skin, long chestnut plait, white blouse with red stitching, green waistcoat. Our own design.
+pub fn anni() -> Body { make(&Look { who: 4, shirt: 5, pants: 1, hat: 0, hatc: 0 }, crate::guide::ANNI) }
+/// Nam, the guide: short hair, moustache, sand-coloured shirt, sun hat
+pub fn nam(k: usize) -> Body { KIND.store(k, std::sync::atomic::Ordering::Relaxed); make(&Look { who: 0, shirt: 6, pants: 2, hat: 1, hatc: 6 }, crate::guide::NAM) }
+/// the country of the guide
+static KIND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Rau, the boatman of Hoi An: cone hat, grey moustache, blue shirt. Our own design.
+pub fn rau() -> Body { make(&Look { who: 0, shirt: 6, pants: 2, hat: 2, hatc: 6 }, crate::guide::RAU) }
+fn make(l: &Look, role: u8) -> Body {
+    let (skin, hair, long) = match role { 1 => ([0.99, 0.85, 0.75], [0.42, 0.24, 0.13], true), 2 => { let f = crate::guide::face_of(KIND.load(std::sync::atomic::Ordering::Relaxed)); (f.0, f.1, false) }, 3 => ([0.74, 0.52, 0.37], [0.62, 0.60, 0.58], false), _ => PEOPLE[l.who % 6] };
+    let (shirt, pants) = if role == 2 { ([0.84, 0.76, 0.56], [0.42, 0.40, 0.32]) } else if role == 3 { ([0.30, 0.48, 0.66], [0.34, 0.33, 0.36]) } else { (CLOTH[l.shirt % 8], PANTS[l.pants % 6]) };
+    let red: C3 = [0.78, 0.14, 0.16];
     let pack: C3 = if l.shirt % 8 == 2 { [0.30, 0.55, 0.75] } else { [0.92, 0.42, 0.30] };
     let mesh = || { let mut m = Mesh::new(); m.vary = 0.025; m };
 
@@ -40,29 +50,51 @@ pub fn build(l: &Look) -> Body {
 
     let mut arm = mesh();
     arm.prism(Vec3::ZERO, vec3(0.0, -0.20, 0.02), 0.064, 0.056, 6, shirt, true);
+    if role == 1 {
+        // wide sleeve with a red band of stitches
+        arm.prism(vec3(0.0, -0.18, 0.02), vec3(0.02, -0.30, 0.02), 0.060, 0.072, 6, shirt, true);
+        arm.prism(vec3(0.02, -0.295, 0.02), vec3(0.022, -0.325, 0.02), 0.074, 0.074, 6, red, true);
+    }
     arm.prism(vec3(0.0, -0.20, 0.02), vec3(0.03, -0.38, 0.02), 0.050, 0.043, 6, skin, false);
     arm.blob(vec3(0.035, -0.40, 0.02), Vec3::splat(0.052), 1, 0.0, 3, &|_, _| skin);
 
     let mut t = mesh();
-    t.loft(&[ring(0.40, 0.165, 0.20), ring(0.56, 0.185, 0.215), ring(0.80, 0.17, 0.20), ring(0.93, 0.105, 0.13)], 8, &|p, _| if p.y < 0.52 { pants } else { shirt });
-    t.blob(vec3(-0.22, 0.70, 0.0), vec3(0.11, 0.19, 0.16), 1, 0.0, 2, &|p, _| if p.y > 0.45 { mulc(pack, 0.85) } else { pack });
+    t.loft(&[ring(0.40, 0.165, 0.20), ring(0.56, 0.185, 0.215), ring(0.80, 0.17, 0.20), ring(0.93, 0.105, 0.13)], 8, &|p, n| if p.y < 0.52 { pants } else if role == 1 && (n.x < 0.55 || p.z.abs() > 0.13) { [0.36, 0.52, 0.38] } else { shirt });
+    if role == 1 {
+        // stitches on the breast: our own little pattern of diamonds
+        for i in 0..4 { let y = 0.60 + i as f32 * 0.068; let x = 0.192 - (i as f32 - 1.0).max(0.0) * 0.011; for s in [-1.0f32, 1.0] { t.boxm(vec3(x, y, 0.045 * s), vec3(0.006, 0.013, 0.013), red); } t.boxm(vec3(x, y + 0.034, 0.0), vec3(0.006, 0.011, 0.011), red); }
+        // binoculars on a strap
+        for s in [-1.0f32, 1.0] { t.prism(vec3(0.20, 0.70, 0.042 * s), vec3(0.21, 0.58, 0.046 * s), 0.030, 0.040, 7, [0.20, 0.22, 0.24], true); t.prism(vec3(0.19, 0.70, 0.05 * s), vec3(0.03, 0.94, 0.10 * s), 0.010, 0.010, 4, [0.30, 0.24, 0.22], false); }
+    }
+    if role == 0 { t.blob(vec3(-0.22, 0.70, 0.0), vec3(0.11, 0.19, 0.16), 1, 0.0, 2, &|p, _| if p.y > 0.45 { mulc(pack, 0.85) } else { pack }); }
     // camera on its strap
     let c = vec3(0.225, 0.66, 0.0);
+    if role == 2 { for s in [-1.0f32, 1.0] { t.boxm(vec3(0.172, 0.76, 0.09 * s), vec3(0.014, 0.035, 0.045), mulc(shirt, 0.86)); } t.boxm(vec3(0.0, 0.525, 0.0), vec3(0.185, 0.018, 0.212), [0.36, 0.26, 0.20]); }
+    if role == 0 {
     t.boxm(c, vec3(0.045, 0.055, 0.085), [0.20, 0.20, 0.23]);
     t.boxm(c + vec3(-0.01, 0.07, 0.0), vec3(0.03, 0.02, 0.035), [0.16, 0.16, 0.18]);
     t.prism(c + vec3(0.04, -0.01, 0.0), c + vec3(0.20, -0.07, 0.0), 0.050, 0.056, 8, [0.13, 0.13, 0.15], true);
     t.prism(c + vec3(0.20, -0.07, 0.0), c + vec3(0.26, -0.092, 0.0), 0.062, 0.066, 8, [0.24, 0.24, 0.27], true);
     for s in [-1.0f32, 1.0] { t.prism(c + vec3(-0.01, 0.05, 0.08 * s), vec3(0.03, 0.94, 0.09 * s), 0.010, 0.010, 4, [0.30, 0.24, 0.22], false); }
+    }
 
     let mut h = mesh();
     h.vary = 0.02;
     h.blob(vec3(0.0, 0.22, 0.0), vec3(0.215, 0.205, 0.225), 2, 0.0, 4, &|p, _| {
-        let line = if long { 0.30 } else { 0.42 };
+        let line = if role == 1 { 0.06 } else if long { 0.30 } else { 0.42 };
         if p.y > line + p.x * 0.55 || p.x < -0.45 - if long { 0.3 } else { 0.0 } + p.y.min(0.0) * 0.2 { hair } else { skin }
     });
-    if long { h.blob(vec3(-0.10, 0.08, 0.0), vec3(0.17, 0.24, 0.215), 1, 0.05, 5, &|_, _| mulc(hair, 0.95)); }
+    if role == 1 {
+        // one long plait over the shoulder, and a parting on top
+        for i in 0..6 { let y = 0.12 - i as f32 * 0.085; h.blob(vec3(-0.13 + 0.045 * i as f32, y, 0.17 + 0.012 * i as f32), vec3(0.060, 0.056, 0.058) * (1.0 - i as f32 * 0.07), 1, 0.05, 20 + i, &|_, _| mulc(hair, if i % 2 == 0 { 1.0 } else { 0.90 })); }
+        h.boxm(vec3(0.115, -0.335, 0.235), vec3(0.030, 0.016, 0.030), red);
+        h.blob(vec3(-0.12, 0.14, 0.0), vec3(0.15, 0.17, 0.215), 1, 0.05, 5, &|_, _| mulc(hair, 0.95));
+        // a small red flower in the hair
+        for k in 0..5 { let a = k as f32 * 1.2566; h.blob(vec3(0.045 + a.cos() * 0.030, 0.345 + a.sin() * 0.030, -0.185), vec3(0.018, 0.018, 0.012), 0, 0.0, 3, &|_, _| red); }
+        h.blob(vec3(0.045, 0.345, -0.197), Vec3::splat(0.012), 0, 0.0, 3, &|_, _| [0.98, 0.80, 0.30]);
+    } else if long { h.blob(vec3(-0.10, 0.08, 0.0), vec3(0.17, 0.24, 0.215), 1, 0.05, 5, &|_, _| mulc(hair, 0.95)); }
     for s in [-1.0f32, 1.0] {
-        h.blob(vec3(0.196, 0.225, 0.082 * s), vec3(0.016, 0.033, 0.027), 1, 0.0, 6, &|_, _| [0.10, 0.07, 0.07]);
+        h.blob(vec3(0.196, 0.225, 0.082 * s), vec3(0.016, 0.033, 0.027), 1, 0.0, 6, &|_, _| if role == 1 { [0.16, 0.30, 0.22] } else { [0.10, 0.07, 0.07] });
         h.glow = 0.9;
         h.blob(vec3(0.21, 0.24, 0.089 * s), Vec3::splat(0.008), 0, 0.0, 7, &|_, _| [1.0, 1.0, 1.0]);
         h.glow = 0.35;
@@ -71,7 +103,8 @@ pub fn build(l: &Look) -> Body {
         h.blob(vec3(0.0, 0.21, 0.222 * s), vec3(0.03, 0.045, 0.02), 0, 0.0, 9, &|_, _| skin);
     }
     h.tri(vec3(0.214, 0.150, -0.032), vec3(0.214, 0.150, 0.032), vec3(0.212, 0.122, 0.0), [0.75, 0.30, 0.30]);
-    let hc = CLOTH[l.hatc % 8];
+    if role > 1 { h.boxm(vec3(0.212, 0.168, 0.0), vec3(0.010, 0.010, 0.050), hair); }
+    let hc = if role == 2 { [0.72, 0.64, 0.44] } else { CLOTH[l.hatc % 8] };
     match l.hat {
         1 => {
             h.prism(vec3(-0.01, 0.335, 0.0), vec3(-0.01, 0.35, 0.0), 0.34, 0.33, 10, hc, true);

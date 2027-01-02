@@ -9,3 +9,4 @@ ios/*.xcodeproj/
 ios/App/Info.plist
 *.jks
 password.txt
+assets/voice/

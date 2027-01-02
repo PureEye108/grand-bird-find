@@ -14,6 +14,11 @@ pub struct Save {
     pub mis: usize, pub mgot: Vec<usize>, pub mcnt: u32, pub hint: u32, /// the lesson about the camera is done; settings
     pub cam: bool, /// music off, sounds off
     pub mute: [bool; 2], pub dial: crate::outing::Dial,
+    /// step of the first visit; how well each kind is known; hours of the program so far; photos named
+    pub walk: u32, pub know: Vec<crate::guide::Know>, pub clock: f32, pub named: u32, /// loudness of Anni and Nam
+    pub voice: f32, /// has been asked about the first visit with Anni (people with older progress are asked once, too)
+    pub met: bool, /// where each kind was photographed: place, x, z, hour, month; missions that were skipped
+    pub spot: Vec<Option<(usize, f32, f32, f32, usize)>>, pub skipped: u64,
 }
 impl Save {
     pub fn new() -> Save {
@@ -22,7 +27,7 @@ impl Save {
         lens[0] = true;
         bino[0] = true;
         Save { lang: crate::lang::system(), name: String::new(), look: Look::default(), coins: 0, seen: vec![(0, 0); SPECIES.len()], lens, bino, lens_i: 0, bino_i: 0,
-            open: std::array::from_fn(|i| i == 0), place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: false, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], dial: crate::outing::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
+            open: std::array::from_fn(|i| i == 0), place: 0, hour: 6.4, month: month_now(), music: 0.5, sound: 0.8, mouse: 1.0, quality: 0, help: true, full: !crate::plat::WEB, tips: 0, mis: 0, mgot: vec![], mcnt: 0, hint: 0, cam: false, mute: [false; 2], walk: 0, know: vec![crate::guide::Know { n: 0, due: 0.0 }; SPECIES.len()], clock: 0.0, named: 0, voice: 1.0, met: false, spot: vec![None; SPECIES.len()], skipped: 0, dial: crate::outing::Dial { manual: false, sh: 3, ap: 3, iso: 2 } }
     }
     pub fn dir() -> std::path::PathBuf {
         let b = std::env::var("GBF_DIR").or_else(|_| std::env::var("APPDATA").map(|a| a + "/GrandBirdFind")).or_else(|_| std::env::var("HOME").map(|a| a + "/.grandbirdfind")).unwrap_or(".".into());
@@ -36,11 +41,20 @@ impl Save {
         let s = format!("lang={}\nname={}\nlook={},{},{},{},{}\ncoins={}\nseen={}\nlens={}\nbino={}\nuse={},{}\nopen={}\nplace={}\nhour={}\nmonth={}\nmusic={}\nsound={}\nmouse={}\nquality={}\nhelp={}\nfull={}\ntips={}\nmission={}\nmgot={}\nmcnt={}\nhint={}\ncam={},{},{},{},{}\nmute={},{}\n",
             self.lang, self.name.replace('\n', " "), l.who, l.shirt, l.pants, l.hat, l.hatc, self.coins, seen.join(";"), bits(&self.lens), bits(&self.bino), self.lens_i, self.bino_i, bits(&self.open),
             self.place, self.hour, self.month, self.music, self.sound, self.mouse, self.quality, self.help as u8, self.full as u8, self.tips, self.mis, self.mgot.iter().map(|i| SPECIES[*i].id).collect::<Vec<_>>().join(";"), self.mcnt, self.hint, self.cam as u8, self.dial.manual as u8, self.dial.sh, self.dial.ap, self.dial.iso, self.mute[0] as u8, self.mute[1] as u8);
-        crate::plat::write("save.txt", s.as_bytes());
+        let kn: Vec<String> = SPECIES.iter().zip(&self.know).filter(|(_, k)| k.n > 0).map(|(p, k)| format!("{}:{}:{:.1}", p.id, k.n, k.due)).collect();
+        let sp: Vec<String> = SPECIES.iter().zip(&self.spot).filter_map(|(p, s)| s.map(|s| format!("{}:{}:{:.1}:{:.1}:{:.2}:{}", p.id, s.0, s.1, s.2, s.3, s.4))).collect();
+        let s = format!("{s}spot={}\nskipped={}\n", sp.join(";"), self.skipped);
+        let s = format!("{s}walk={}\nknow={}\nclock={:.1}\nnamed={}\nvoice={}\nmet={}\nbig=1\nplan=4\n", self.walk, kn.join(";"), self.clock, self.named, self.voice, self.met as u8);
+        crate::plat::write(&crate::person::file("save.txt"), s.as_bytes());
     }
-    pub fn load() -> Option<Save> {
-        let txt = String::from_utf8(crate::plat::read("save.txt")?).ok()?;
+    pub fn load() -> Option<Save> { Save::of(crate::person::who()) }
+    /// the progress of this person
+    pub fn of(person: usize) -> Option<Save> {
+        let txt = String::from_utf8(crate::plat::read(&crate::person::of(person, "save.txt"))?).ok()?;
+        if txt.trim().is_empty() { return None; }
         let mut s = Save::new();
+        // an older file has no line about the first visit: the person knows the software already
+        let old = !txt.lines().any(|l| l.starts_with("walk="));
         let nums = |v: &str| v.split(',').filter_map(|x| x.parse::<usize>().ok()).collect::<Vec<_>>();
         for l in txt.lines() {
             let Some((k, v)) = l.split_once('=') else { continue };
@@ -70,10 +84,29 @@ impl Save {
                 "hint" => s.hint = v.parse().unwrap_or(0),
                 "cam" => if let [c, m, a, b, e] = nums(v)[..] { s.cam = c == 1; s.dial = crate::outing::Dial { manual: m == 1 && c == 1, sh: a.min(8), ap: b.min(8), iso: e.min(8) }; },
                 "mute" => if let [a, b] = nums(v)[..] { s.mute = [a == 1, b == 1]; },
+                "walk" => s.walk = v.parse().unwrap_or(0),
+                "know" => for e in v.split(';') { let p: Vec<&str> = e.split(':').collect(); if let (3, Some(i)) = (p.len(), SPECIES.iter().position(|x| x.id == p[0])) { s.know[i] = crate::guide::Know { n: p[1].parse::<u8>().unwrap_or(1).min(3), due: p[2].parse().ok().filter(|x: &f32| x.is_finite()).unwrap_or(0.0) }; } },
+                "clock" => s.clock = f().unwrap_or(0.0).max(0.0),
+                "named" => s.named = v.parse().unwrap_or(0),
+                "voice" => s.voice = f().unwrap_or(1.0).clamp(0.0, 1.0),
+                "met" => s.met = v == "1",
+                "skipped" => s.skipped = v.parse().unwrap_or(0),
+                "spot" => for e in v.split(';') { let p: Vec<&str> = e.split(':').collect(); if let (6, Some(i)) = (p.len(), SPECIES.iter().position(|x| x.id == p[0])) { let f = |k: usize| p[k].parse::<f32>().ok().filter(|x| x.is_finite()).unwrap_or(0.0); s.spot[i] = Some((p[1].parse::<usize>().unwrap_or(0).min(crate::place::NP - 1), f(2), f(3), f(4), p[5].parse::<usize>().unwrap_or(0).min(11))); } },
                 "tips" => s.tips = v.parse().unwrap_or(0),
                 _ => {}
             }
         }
+        // the missions got a new order with chapter 2
+        if !txt.lines().any(|l| l.starts_with("plan=")) { let n = crate::mission::renumber(s.mis); if n != s.mis { s.mis = n; s.mgot.clear(); s.mcnt = 0; } if n == 11 { s.open[9] = true; } }
+        if !txt.lines().any(|l| l.starts_with("plan=3") || l.starts_with("plan=4")) { s.mis = crate::mission::renumber2(s.mis); }
+        if !txt.lines().any(|l| l.starts_with("plan=4")) { s.mis = crate::mission::renumber3(s.mis); }
+        // before 0.7.2 the software began in a small window: now everybody starts in full screen, and the setting counts from then on
+        if !txt.lines().any(|l| l.starts_with("big=")) { s.full = !crate::plat::WEB; }
+        if old { if s.mis > 0 || s.found() > 0 { s.walk = crate::guide::DONE; } for i in 0..SPECIES.len() { if s.seen[i].0 > 0 { s.know[i] = crate::guide::Know { n: if s.seen[i].0 > 1 || s.seen[i].1 == 3 { 2 } else { 1 }, due: 0.0 }; s.named += 1; } } }
+        // the first visit begins again at the hall, or with the walk outside
+        // somebody who is already in the middle of the missions must not be held in the first visit
+        else if s.mis > 0 { s.walk = crate::guide::DONE; }
+        else if s.walk > crate::guide::S_LISTEN && s.walk < crate::guide::DONE { s.walk = crate::guide::S_LISTEN; }
         if !s.lens[s.lens_i] { s.lens_i = 0; }
         if !s.bino[s.bino_i] { s.bino_i = 0; }
         if !s.open[s.place] { s.place = 0; }

@@ -43,7 +43,7 @@ public class Main extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        s.setUserAgentString(s.getUserAgentString() + " GrandBirdLearningApp/0.5.1");
+        s.setUserAgentString(s.getUserAgentString() + " GrandBirdLearningApp/0.7.8");
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {

@@ -18,7 +18,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo build --release
       - run: ./target/release/grand_bird_learning rounds 4 | tail -1 | tee r.txt && grep -q "nobird 0 falls 0 wrong 0" r.txt && echo "PASS computer player"
-      - run: ./target/release/grand_bird_learning checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 9 && echo "PASS roads"
+      - run: ./target/release/grand_bird_learning checks | grep -E "^drive|^roads" | tee c.txt && test "$(grep -c 'eye height on 0' c.txt)" = 11 && echo "PASS roads"
   windows:
     if: ${{ !contains(github.event.head_commit.message, '[android]') }}
     runs-on: ubuntu-latest
@@ -55,6 +55,9 @@ jobs:
       - name: the flute music for a release (not part of the open source files)
         if: startsWith(github.ref, 'refs/tags/')
         run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" -o assets/flute/$n.ogg https://pureeye.art/learn/flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
+      - name: the voices for a release (from the website, because of their size)
+        if: startsWith(github.ref, 'refs/tags/')
+        run: mkdir -p assets/voice && for g in en vi; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" https://pureeye.art/learn/voice/voice-$g.tar | tar xf - -C assets/voice; done && test "$(ls assets/voice/en | wc -l)" -gt 200 && test "$(ls assets/voice/vi | wc -l)" -gt 200
       - run: cargo build --release
       - run: |
           mkdir -p out/Grand-Bird-Learning && cp target/release/grand_bird_learning README.md LICENSE CREDITS.txt out/Grand-Bird-Learning/
@@ -76,6 +79,9 @@ jobs:
       - name: the flute music for a release (not part of the open source files)
         if: startsWith(github.ref, 'refs/tags/')
         run: mkdir -p assets/flute && for n in 1 2 3 4; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" -o assets/flute/$n.ogg https://pureeye.art/learn/flute/$n.ogg; done && ls -la assets/flute && test "$(head -c 4 assets/flute/4.ogg)" = OggS
+      - name: the voices for a release (from the website, because of their size)
+        if: startsWith(github.ref, 'refs/tags/')
+        run: mkdir -p assets/voice && for g in en vi; do curl -fsSL --retry 3 -A "Mozilla/5.0 grand-bird-learning build" https://pureeye.art/learn/voice/voice-$g.tar | tar xf - -C assets/voice; done && test "$(ls assets/voice/en | wc -l)" -gt 200 && test "$(ls assets/voice/vi | wc -l)" -gt 200
       - run: cargo build --release --target x86_64-apple-darwin && cargo build --release --target aarch64-apple-darwin
       - run: bash mac/bundle.sh
       - name: start it and take a picture

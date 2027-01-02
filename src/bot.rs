@@ -7,11 +7,14 @@ use macroquad::math::*;
 #[derive(Default, Clone)]
 pub struct Report { pub photos: u32, pub hits: u32, pub nobird: u32, pub hidden: u32, pub flew: u32, pub falls: u32, pub stuck: Vec<(i32, i32)>, pub stars: [u32; 4], pub right: u32, pub wrong: u32, pub bad: u32, pub given_up: u32, pub species: Vec<usize> }
 
-pub struct Bot { target: Option<(usize, usize)>, way: Vec<Vec3>, wait: f32, aim_t: f32, side: f32, side_t: f32, goal: Vec3, pub rep: Report, rng: Rng, skip: Vec<(usize, f32)>, on_target: f32, pub done: Vec<usize> }
+/// what the person of the long test wants now
+#[derive(Default, Clone)]
+pub struct Task { pub birds: Option<Vec<usize>>, pub habs: Option<&'static [crate::hab::Hab]>, pub go: Option<Vec3>, pub near: f32, pub bino: bool, pub lie: bool, pub fly: bool, pub hold: bool }
+pub struct Bot { pub task: Task, target: Option<(usize, usize)>, way: Vec<Vec3>, wait: f32, aim_t: f32, side: f32, side_t: f32, goal: Vec3, pub rep: Report, rng: Rng, skip: Vec<(usize, f32)>, on_target: f32, pub done: Vec<usize> }
 
 impl Bot {
     pub fn new(seed: u32) -> Bot {
-        Bot { target: None, way: vec![], wait: 0.0, aim_t: 0.0, side: 0.0, side_t: 0.0, goal: Vec3::ZERO, rep: Report::default(), rng: Rng(seed | 1), skip: vec![], on_target: 0.0, done: vec![] }
+        Bot { task: Task::default(), target: None, way: vec![], wait: 0.0, aim_t: 0.0, side: 0.0, side_t: 0.0, goal: Vec3::ZERO, rep: Report::default(), rng: Rng(seed | 1), skip: vec![], on_target: 0.0, done: vec![] }
     }
     /// nearest points of the path up to the point next to the goal
     fn route(&mut self, g: &Outing, to: Vec3) {
@@ -42,13 +45,49 @@ impl Bot {
         let mut i = Input::default();
         for s in &mut self.skip { s.1 -= dt; }
         self.skip.retain(|s| s.1 > 0.0);
+        let task = self.task.clone();
+        if task.hold { return i; }
+        // binoculars: turn to one bird after the other and rest there
+        if task.bino {
+            i.view = View::Bino;
+            let e = g.eye();
+            let c = (0..g.birds.len()).filter(|k| g.birds[*k].spotted <= 0.0 && g.aim_point(*k).distance(e) < g.reach() * 0.9 && g.place.clear(e, g.aim_point(*k)) && !self.skip.iter().any(|s| s.0 == g.birds[*k].perch)).min_by(|a, b| g.aim_point(*a).distance(e).total_cmp(&g.aim_point(*b).distance(e)));
+            if let Some(k) = c {
+                self.aim_t += dt;
+                if self.aim_t > 9.0 { self.aim_t = 0.0; self.skip.push((g.birds[k].perch, 60.0)); }
+                let v = (g.aim_point(k) - e).normalize();
+                let l = g.look();
+                let m = vec2(wrap(Outing::yaw_to(v) - Outing::yaw_to(l)), v.y.asin() - l.y.asin()) * (dt * 5.0).min(1.0);
+                i.turn = if m.length() > 1.1 * dt { m.normalize() * 1.1 * dt } else { m };
+                return i;
+            }
+            // nobody to see here: walk on a little
+            i.view = View::Walk;
+            i.mv.y = 1.0; i.turn.x = 0.4 * dt;
+            if g.stuck > 0.5 { i.turn.x = 2.0 * dt; }
+            return i;
+        }
+        // somewhere first
+        if let Some(q) = task.go {
+            if vec2(q.x - g.pos.x, q.z - g.pos.z).length() < task.near { i.enter = (g.t * 20.0) as i32 % 16 == 0; i.view = View::Walk; return i; }
+            if self.goal.distance(q) > 0.5 || self.way.is_empty() && g.pos.distance(q) > 16.0 { self.goal = q; self.target = None; self.route(g, q); if g.place.kind == 0 { let mut w = self.way.clone(); w.insert(0, q); self.way = w; } }
+            while self.way.last().map_or(false, |w| vec2(w.x - g.pos.x, w.z - g.pos.z).length() < 1.8) { self.way.pop(); }
+            let to = self.way.last().copied().unwrap_or(q);
+            let v = vec3(to.x - g.pos.x, 0.0, to.z - g.pos.z);
+            let dy = wrap(Outing::yaw_to(v) - g.yaw);
+            i.turn.x = dy.clamp(-2.6 * dt, 2.6 * dt);
+            i.mv = vec2(-dy.sin(), dy.cos().max(0.0));
+            i.run = true;
+            if g.stuck > 1.0 { i.mv.x += if (g.t * 0.4) as i32 % 2 == 0 { 1.6 } else { -1.6 }; i.jump = (g.t * 20.0) as i32 % 30 == 0; }
+            return i;
+        }
         // still the same bird?
         if let Some((b, sp)) = self.target { if b >= g.birds.len() || g.birds[b].sp != sp || !matches!(g.birds[b].state, State::Sit | State::Soar { .. }) { self.target = None; self.way.clear(); } }
         if self.target.is_none() {
             self.wait -= dt;
             if self.wait > 0.0 { return i; }
             let score = |k: usize| { let b = &g.birds[k]; b.pos.distance(g.pos) + if self.done.contains(&b.sp) { 90.0 } else { 0.0 } };
-            let c = (0..g.birds.len()).filter(|k| matches!(g.birds[*k].state, State::Sit | State::Soar { .. }) && !self.skip.iter().any(|s| s.0 == g.birds[*k].perch)).min_by(|a, b| score(*a).total_cmp(&score(*b)));
+            let c = (0..g.birds.len()).filter(|k| matches!(g.birds[*k].state, State::Sit | State::Soar { .. }) && !self.skip.iter().any(|s| s.0 == g.birds[*k].perch) && task.birds.as_ref().map_or(true, |l| l.contains(&g.birds[*k].sp)) && task.habs.map_or(true, |h| h.contains(&g.place.perches[g.birds[*k].perch].hab)) && (!task.fly || !matches!(g.birds[*k].state, State::Sit))).min_by(|a, b| score(*a).total_cmp(&score(*b)));
             match c {
                 Some(k) => { self.target = Some((k, g.birds[k].sp)); self.aim_t = 0.0; self.on_target = 0.0; self.goal = g.birds[k].pos; self.route(g, g.birds[k].pos); }
                 None => { self.wait = 1.0; return i; }
@@ -72,7 +111,7 @@ impl Bot {
             // camera up, follow, hold the breath, click
             i.view = View::Camera;
             i.crouch = true;
-            i.flat = shy;
+            i.flat = shy || task.lie;
             if g.view != View::Camera { return i; }
             let v = (p - g.eye()).normalize();
             let l = g.look();
@@ -82,7 +121,7 @@ impl Bot {
             let mx = 0.9 * dt;
             i.turn = if mv.length() > mx { mv.normalize() * mx } else { mv };
             let size = s.cm / 100.0 / (2.0 * d * (g.fov() * 0.5).tan());
-            i.zoom = if size < 0.42 && g.mm < mm1 { 1.5 * dt * 10.0 } else if size > 0.75 { -1.5 * dt * 10.0 } else { 0.0 };
+            i.zoom = if size < 0.42 / crate::outing::WIDE && g.mm < mm1 { 1.5 * dt * 10.0 } else if size > 0.75 / crate::outing::WIDE { -1.5 * dt * 10.0 } else { 0.0 };
             let off = vec2(dy, dp).length() / g.fov();
             i.run = off < 0.25;
             if off < 0.12 { self.on_target += dt; } else { self.on_target = 0.0; }
@@ -105,7 +144,7 @@ impl Bot {
         i.mv = vec2(-dy.sin(), dy.cos().max(0.0));
         let close = g.birds.iter().any(|b| b.pos.distance(g.pos) < SPECIES[b.sp].away * 2.1);
         i.run = !close && d > 40.0;
-        i.flat = shy && d < s.away * 1.5;
+        i.flat = shy && d < s.away * 1.5 || task.lie && d < want * 1.3;
         i.crouch = d < s.away * 1.9 || g.birds.iter().any(|b| matches!(b.state, State::Sit) && b.pos.distance(g.pos) < SPECIES[b.sp].away * 1.05);
         if g.stuck > 1.5 { let q = ((g.pos.x / 4.0) as i32 * 4, (g.pos.z / 4.0) as i32 * 4); if !self.rep.stuck.contains(&q) { self.rep.stuck.push(q); } i.mv.x += if (g.t * 0.5) as i32 % 2 == 0 { 1.5 } else { -1.5 }; }
         i
@@ -351,7 +390,7 @@ pub fn checks() {
                     let dy = wrap(Outing::yaw_to(v) - g.cars[i].yaw);
                     let gas = if dy.abs() > 1.2 { 0.25 } else if g.speed > 13.0 && dy.abs() > 0.25 { -0.4 } else { 1.0 };
                     let ev = g.update(dt, &Input { mv: vec2(-dy * 2.2, gas), ..Default::default() });
-                    if g.place.leaves(g.third().0, 0.0) { green += 1; }
+                    if g.place.leaves(g.third().0, 0.0) { green += 1; if green % 40 == 1 && std::env::var("TELL").is_ok() { let q = g.third().0; println!("   camera in leaves at {:.0} {:.0}, car {:.0} {:.0}, way {:.1}, crown {:?}", q.x, q.z, g.pos.x, g.pos.z, crate::land::way_d(kind, g.pos.x, g.pos.z), g.place.crowns.iter().find(|(c, r)| ((q - *c) / *r).length_squared() < 1.0)); } }
                     near += (g.pos.distance(g.third().0) < 2.2) as i32; all += 1;
                     crash += ev.iter().filter(|e| matches!(e, Ev::Crash)).count();
                     top = top.max(g.speed);

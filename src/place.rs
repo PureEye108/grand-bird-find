@@ -7,7 +7,7 @@ use crate::world::*;
 use macroquad::math::*;
 
 /// how many places there are
-pub const NP: usize = 9;
+pub const NP: usize = 11;
 /// half width from west to east, half length from south to north
 pub fn sx(kind: usize) -> f32 { if kind == 0 { 720.0 } else { 300.0 } }
 pub fn sz(kind: usize) -> f32 { if kind == 0 { 360.0 } else { 450.0 } }
@@ -212,7 +212,7 @@ impl Place {
     }
 
     pub fn build(kind: usize) -> Place {
-        let mut b = Build::new([20261229, 777123, 90210, 31, 47, 53, 61, 71, 83][kind]);
+        let mut b = Build::new([20261229, 777123, 90210, 31, 47, 53, 61, 71, 83, 97, 109][kind]);
         let (mut path, start) = match kind { 0 => son_tra(&mut b), 1 => beach(&mut b), 2 => bach_ma(&mut b), _ => crate::wild::build(&mut b, kind) };
         for w in ways(kind) { path.extend(w.p.iter().step_by(2)); if w.p.len() % 2 == 0 { path.push(*w.p.last().unwrap()); } }
         let mut crowns = vec![];
@@ -230,11 +230,13 @@ impl Place {
         let mut p = Place { kind, chunks, far: b.far, perches: vec![], crowns, solid: b.solid, path, start, grid_c: vec![vec![]; NC * NZ], grid_s: vec![vec![]; NC * NZ] };
         for (i, (c, r)) in p.crowns.iter().enumerate() { put(&mut p.grid_c, *c, r.x.max(r.z), i as u32); }
         for (i, (c, r, _)) in p.solid.iter().enumerate() { put(&mut p.grid_s, *c, *r + 0.5, i as u32); }
+        let river: Vec<Vec3> = if kind == crate::hoian::K { crate::isle::isle().ring.iter().map(|q| *q - Vec3::Y * 0.3).collect() } else { vec![] };
         // keep only seats that people can really see from the path
         for q in b.perches {
             let body = q.pos + Vec3::Y * 0.10;
             let (mut n, mut ok) = (0, 0);
-            for e in &p.path {
+            // at the river people look from a boat, too
+            for e in p.path.iter().chain(&river) {
                 let d = e.distance(body);
                 if d > 7.0 && d < 30.0 {
                     n += 1;
@@ -243,7 +245,7 @@ impl Place {
             }
             let mut q = q;
             q.hab = if q.kind == "soar" { Hab::Sky } else { hab(kind, q.pos.x, q.pos.z) };
-            if q.kind == "soar" || (n > 0 && ok * 10 >= n * 4) { p.perches.push(q); }
+            if matches!(q.kind, "soar" | "herd" | "pool" | "rest" | "mound") || (n > 0 && ok * 10 >= n * 4) { p.perches.push(q); }
         }
         p
     }
@@ -399,7 +401,7 @@ fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
     }
     // the sea: small waves near the coast, large ones far out
     let sea = |x: f32, z: f32| mixc([0.55, 0.88, 0.86], [0.20, 0.62, 0.80], smooth(-coast(x, z) / 55.0));
-    b.far.wind = 0.18;
+    b.far.wind = 10.18;
     b.far.vary = 0.035;
     for iz in 0..60 { for ix in 0..112 {
         let c = 14.0;
@@ -417,8 +419,10 @@ fn son_tra(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
         let (x0, z0) = (ix as f32 * c, iz as f32 * c);
         // the middle is already there
         let q = |x: f32, z: f32| vec3(x, -0.35, z);
+        b.far.wind = 10.0;
         b.far.quad(q(x0, z0), q(x0, z0 + c), q(x0 + c, z0 + c), q(x0 + c, z0), [0.20, 0.62, 0.80]);
     } }
+    b.far.wind = 0.0;
     // the city goes on in the south, mountains stand in the north west
     for (x0, x1) in [(-360.0f32, -226.0f32), (-622.0, -470.0)] {
         b.far.boxm(vec3((x0 + x1) * 0.5, 0.6, 660.0), vec3((x1 - x0) * 0.5, 1.3, 302.0), [0.62, 0.74, 0.48]);
@@ -724,13 +728,98 @@ fn school(b: &mut Build) {
     m.quad(f + vec3(0.0, 5.7, 0.0), f + vec3(0.0, 5.7, 1.7), f + vec3(0.0, 6.8, 1.7), f + vec3(0.0, 6.8, 0.0), [0.35, 0.70, 0.45]);
     m.quad(f + vec3(0.0, 6.8, 0.0), f + vec3(0.0, 6.8, 1.7), f + vec3(0.0, 5.7, 1.7), f + vec3(0.0, 5.7, 0.0), [0.35, 0.70, 0.45]);
     m.wind = 0.0;
-    for i in 0..3 { let q = vec3(x + 9.0, y + 0.42, z - 9.0 + i as f32 * 3.0); m.boxm(q, vec3(0.28, 0.05, 1.0), [0.66, 0.48, 0.32]); for k in [-0.8f32, 0.8] { m.boxm(q + vec3(0.0, -0.22, k), vec3(0.2, 0.2, 0.05), [0.5, 0.36, 0.25]); } }
+    hall(b);
     for k in -5..=5 { b.solid.push((p + vec3(-0.6, 0.0, k as f32 * 2.1), 4.3, 6.0)); }
     b.solid.push((f, 0.1, 7.0));
-    for (dx, dz) in [(12.0f32, -15.0f32), (1.5, 17.5), (7.6, 18.5)] { let q = vec3(x + dx, y, z + dz); let (m, r) = b.b(q); let h = r.r(5.0, 6.5); broadleaf(m, r, q, h, 1); b.solid.push((q, 0.3, 3.0)); }
+    for (dx, dz) in [(1.5f32, 17.5f32), (7.6, 18.5)] { let q = vec3(x + dx, y, z + dz); let (m, r) = b.b(q); let h = r.r(5.0, 6.5); broadleaf(m, r, q, h, 1); b.solid.push((q, 0.3, 3.0)); }
     for i in 0..5 { let q = vec3(x + 6.4, y, z - 9.5 + i as f32 * 4.7); if i == 2 { continue; } let (m, r) = b.b(q); let fl = r.pick(&FLOWERS); bush(m, r, q, 0.55, Some(fl)); }
 }
 const CREAM_: C3 = [0.98, 0.95, 0.88];
+
+/// the open hall of the wildlife centre: forest model, listening wall, empty cage, camera desk, box of the bulbuls
+fn hall(b: &mut Build) {
+    use crate::guide::{THING, wooden};
+    let h = crate::guide::hall();
+    let wood: C3 = [0.70, 0.50, 0.32];
+    let (m, _) = b.b(h);
+    m.wind = 0.0;
+    // light comes in from all sides, so nothing in the hall is really dark
+    m.glow = 0.16;
+    let at = |i: usize, dx: f32, y: f32, dz: f32| h + THING[i] + vec3(dx, y + 0.12, dz);
+    m.boxm(h + vec3(0.0, 0.0, 0.0), vec3(4.3, 0.12, 6.8), [0.80, 0.66, 0.48]);
+    for i in -6..=6 { m.boxm(h + vec3(0.0, 0.122, i as f32), vec3(4.3, 0.004, 0.02), [0.66, 0.52, 0.36]); }
+    for sx in [-1.0f32, 1.0] { for dz in [-6.4f32, -0.1, 6.4] { m.boxm(h + vec3(4.0 * sx, 1.9, dz), vec3(0.10, 1.9, 0.10), wood); } m.boxm(h + vec3(4.0 * sx, 3.72, 0.0), vec3(0.10, 0.10, 6.7), mulc(wood, 0.9)); }
+    // roof of palm leaves: two slopes, seen from both sides
+    for s in [1.0f32, -1.0] { for k in 0..3 { let f = |u: f32| h + vec3(s * 5.0 * u, 3.55 + 2.0 * (1.0 - u) - 0.06 * k as f32, 0.0); let (p, q) = (f(k as f32 / 3.0), f((k as f32 + 1.12) / 3.0)); let z = Vec3::Z * 7.5; let c = mulc([0.78, 0.66, 0.42], 1.0 - 0.07 * k as f32 - if s < 0.0 { 0.06 } else { 0.0 }); m.quad(p - z, p + z, q + z, q - z, c); m.quad(p + z, p - z, q - z, q + z, mulc(c, 0.95)); } }
+    for dz in [-6.4f32, 0.0, 6.4] { m.boxm(h + vec3(0.0, 3.72, dz), vec3(4.0, 0.08, 0.08), wood); m.boxm(h + vec3(0.0, 4.6, dz), vec3(0.07, 0.9, 0.07), wood); }
+    let table = |m: &mut Mesh, c: Vec3, w: f32, d: f32, y: f32| { m.boxm(c + Vec3::Y * y, vec3(w, 0.05, d), mulc(wood, 1.15)); for a in [-1.0f32, 1.0] { for e in [-1.0f32, 1.0] { m.boxm(c + vec3(a * (w - 0.08), y * 0.5, e * (d - 0.08)), vec3(0.05, y * 0.5, 0.05), wood); } } };
+    // 1 the forest model: three floors, a bird on each
+    let c = at(0, 0.0, 0.0, 0.0);
+    table(m, c, 0.75, 1.10, 0.62);
+    m.boxm(c + Vec3::Y * 0.70, vec3(0.68, 0.04, 1.02), [0.50, 0.38, 0.26]);
+    for (dx, dz, k) in [(-0.35f32, -0.7f32, 1.0f32), (0.25, -0.35, 0.8), (-0.25, 0.15, 1.15), (0.30, 0.55, 0.9), (-0.40, 0.75, 0.75)] {
+        let t = c + vec3(dx, 0.72, dz);
+        m.prism(t, t + Vec3::Y * 0.55 * k, 0.035, 0.025, 5, [0.46, 0.34, 0.24], false);
+        m.blob(t + Vec3::Y * 0.68 * k, vec3(0.24, 0.17, 0.24) * k, 1, 0.12, (dz * 50.0) as i32 as u32, &|_, n| mulc([0.30, 0.58, 0.30], 0.9 + 0.2 * n.y));
+        m.blob(t + vec3(0.14, 0.06, 0.10), vec3(0.10, 0.08, 0.10), 1, 0.15, 7, &|_, n| mulc([0.48, 0.68, 0.30], 0.9 + 0.2 * n.y));
+    }
+    for (dx, y, dz, col) in [(0.05f32, 0.78f32, -0.10f32, [0.55f32, 0.36, 0.24]), (0.42, 0.90, 0.72, [0.92, 0.46, 0.30]), (-0.25, 1.68, 0.15, [0.20, 0.55, 0.86])] { let q = c + vec3(dx, y, dz); m.blob(q, vec3(0.055, 0.045, 0.040), 1, 0.0, 3, &|_, _| col); m.blob(q + vec3(0.05, 0.04, 0.0), Vec3::splat(0.030), 1, 0.0, 3, &|_, _| col); m.tri(q + vec3(-0.04, 0.0, 0.02), q + vec3(-0.04, 0.0, -0.02), q + vec3(-0.13, -0.01, 0.0), col); m.tri(q + vec3(-0.04, 0.0, -0.02), q + vec3(-0.04, 0.0, 0.02), q + vec3(-0.13, -0.01, 0.0), col); }
+    // 2 the listening wall: pictures with a horn below each
+    let c = at(1, 0.0, 0.0, 0.0);
+    m.boxm(c + vec3(0.10, 1.25, 0.0), vec3(0.05, 1.10, 1.75), [0.40, 0.60, 0.62]);
+    for (k, col) in [[0.20f32, 0.22, 0.26], [0.20, 0.62, 0.86], [0.92, 0.46, 0.34]].into_iter().enumerate() {
+        let q = c + vec3(0.03, 1.55, (k as f32 - 1.0) * 1.10);
+        m.boxm(q, vec3(0.03, 0.42, 0.46), CREAM_);
+        m.blob(q + vec3(-0.04, -0.02, 0.0), vec3(0.03, 0.16, 0.20), 1, 0.0, 3, &|p, _| if p.y < -0.2 { mixc(col, [1.0; 3], 0.55) } else { col });
+        m.blob(q + vec3(-0.05, 0.16, -0.14), vec3(0.03, 0.10, 0.10), 1, 0.0, 3, &|_, _| col);
+        m.tri(q + vec3(-0.06, 0.18, -0.22), q + vec3(-0.06, 0.13, -0.22), q + vec3(-0.06, 0.15, -0.33), [0.96, 0.70, 0.24]);
+        m.tri(q + vec3(-0.06, 0.13, -0.22), q + vec3(-0.06, 0.18, -0.22), q + vec3(-0.06, 0.15, -0.33), [0.96, 0.70, 0.24]);
+        m.prism(q + vec3(-0.02, -0.72, 0.0), q + vec3(-0.20, -0.68, 0.0), 0.05, 0.15, 8, [0.92, 0.72, 0.32], true);
+    }
+    // 3 the empty cage on a stand
+    let c = at(2, 0.0, 0.0, 0.0);
+    m.prism(c, c + Vec3::Y * 0.9, 0.05, 0.05, 6, wood, true);
+    m.prism(c, c + Vec3::Y * 0.05, 0.34, 0.30, 8, wood, true);
+    let q = c + Vec3::Y * 0.92;
+    m.prism(q, q + Vec3::Y * 0.05, 0.36, 0.36, 12, [0.55, 0.38, 0.24], true);
+    for i in 0..14 { let a = i as f32 / 14.0 * std::f32::consts::TAU; let o = vec3(a.cos(), 0.0, a.sin()); if i == 0 { continue; } m.prism(q + o * 0.33, q + o * 0.33 + Vec3::Y * 0.62, 0.009, 0.009, 3, [0.72, 0.56, 0.34], false); m.prism(q + o * 0.33 + Vec3::Y * 0.62, q + Vec3::Y * 0.92, 0.009, 0.009, 3, [0.72, 0.56, 0.34], false); }
+    m.prism(q + vec3(-0.30, 0.25, 0.0), q + vec3(0.30, 0.25, 0.0), 0.014, 0.014, 5, [0.60, 0.44, 0.28], true);
+    m.prism(q + Vec3::Y * 0.90, q + Vec3::Y * 1.0, 0.03, 0.02, 5, [0.55, 0.38, 0.24], true);
+    // 4 the camera desk
+    let c = at(3, 0.0, 0.0, 0.0);
+    table(m, c, 0.85, 0.50, 0.78);
+    let q = c + Vec3::Y * 0.90;
+    m.boxm(q, vec3(0.13, 0.09, 0.07), [0.20, 0.20, 0.23]);
+    m.prism(q + vec3(0.0, 0.0, -0.06), q + vec3(0.0, 0.0, -0.36), 0.065, 0.085, 9, [0.14, 0.14, 0.16], true);
+    for (k, r) in [(0.38f32, 0.06f32), (0.58, 0.08)] { m.prism(c + vec3(k, 0.83, 0.1), c + vec3(k, 1.03 + r, 0.1), r, r, 9, [0.24, 0.24, 0.27], true); }
+    m.boxm(c + vec3(-0.5, 0.86, 0.0), vec3(0.17, 0.035, 0.22), [0.30, 0.58, 0.62]);
+    // 5 the box of the bulbuls, with holes for the air
+    let c = at(4, 0.0, 0.0, 0.0);
+    table(m, c, 0.50, 0.42, 0.55);
+    m.boxm(c + Vec3::Y * 0.78, vec3(0.40, 0.18, 0.32), [0.80, 0.62, 0.40]);
+    for k in -2..=2 { m.boxm(c + vec3(0.405, 0.80, k as f32 * 0.11), vec3(0.004, 0.03, 0.02), [0.28, 0.20, 0.16]); }
+    // benches and a sign over the entrance
+    for k in [-1.0f32, 1.0] { let q = h + vec3(2.9 * k, 0.55, 5.4); m.boxm(q, vec3(0.28, 0.05, 0.9), [0.66, 0.48, 0.32]); for e in [-0.7f32, 0.7] { m.boxm(q + vec3(0.0, -0.22, e), vec3(0.2, 0.2, 0.05), [0.5, 0.36, 0.25]); } }
+    let s = h + vec3(0.0, 3.25, 6.55);
+    m.boxm(s, vec3(1.7, 0.34, 0.05), [0.99, 0.97, 0.90]);
+    for (dx, col) in [(-0.9f32, [0.20f32, 0.62, 0.84]), (0.0, [0.42, 0.66, 0.34]), (0.9, [0.92, 0.46, 0.34])] { let q = s + vec3(dx, 0.0, 0.07); m.blob(q, vec3(0.20, 0.13, 0.02), 1, 0.0, 3, &|_, _| col); m.blob(q + vec3(0.17, 0.10, 0.0), vec3(0.09, 0.09, 0.02), 1, 0.0, 3, &|_, _| col); }
+    m.glow = 0.0;
+    for (i, r) in [(0usize, 0.95f32), (2, 0.35), (4, 0.55)] { b.solid.push((h + THING[i], r, 1.6)); }
+    for k in [-0.5f32, 0.5] { b.solid.push((h + THING[3] + vec3(k, 0.0, 0.0), 0.5, 1.2)); b.solid.push((h + THING[1] + vec3(0.15, 0.0, k * 2.4), 0.5, 2.3)); b.solid.push((h + vec3(5.8 * k, 0.0, 5.4), 0.7, 0.8)); }
+    b.solid.push((h + THING[1] + vec3(0.15, 0.0, 0.0), 0.5, 2.3));
+    for sx in [-1.0f32, 1.0] { for dz in [-6.4f32, -0.1, 6.4] { b.solid.push((h + vec3(4.0 * sx, 0.0, dz), 0.16, 3.8)); } }
+    // the wooden bird outside
+    let w = wooden();
+    let (m, _) = b.b(w);
+    m.prism(w - Vec3::Y * 1.7, w - Vec3::Y * 0.06, 0.06, 0.05, 6, [0.50, 0.38, 0.26], true);
+    let c: C3 = [0.86, 0.62, 0.36];
+    m.blob(w + Vec3::Y * 0.10, vec3(0.11, 0.12, 0.17), 1, 0.0, 3, &|_, _| c);
+    m.blob(w + vec3(0.0, 0.25, 0.10), Vec3::splat(0.085), 1, 0.0, 3, &|_, _| mulc(c, 1.08));
+    m.prism(w + vec3(0.0, 0.245, 0.17), w + vec3(0.0, 0.23, 0.28), 0.028, 0.004, 5, [0.36, 0.26, 0.20], true);
+    m.prism(w + vec3(0.0, 0.08, -0.13), w + vec3(0.0, 0.02, -0.36), 0.05, 0.03, 5, mulc(c, 0.85), true);
+    for s in [-1.0f32, 1.0] { m.blob(w + vec3(0.075 * s, 0.27, 0.13), Vec3::splat(0.013), 0, 0.0, 3, &|_, _| [0.12, 0.10, 0.10]); }
+    b.solid.push((w, 0.12, 1.5));
+}
 
 /// level direction from a point to the nearest side trail
 pub fn to_way(kind: usize, p: Vec3) -> Vec3 {
@@ -968,11 +1057,12 @@ fn beach(b: &mut Build) -> (Vec<Vec3>, (Vec3, f32)) {
     let mut z = -SZ;
     while z < SZ { b.big[cell(12.0, z + 1.0)].quad(vec3(11.93, 2.80, z), vec3(11.93, 2.80, z + 2.2), vec3(12.07, 2.80, z + 2.2), vec3(12.07, 2.80, z), [0.98, 0.86, 0.40]); z += 5.0; }
     // sea and river
-    water_sheet(&mut b.far, 52.0, 892.0, -900.0, 906.0, 0.0, 14.0, 0.20, &|x, z| mixc([0.62, 0.92, 0.88], [0.18, 0.60, 0.80], smooth((x - shore(z)) / 70.0)));
+    water_sheet(&mut b.far, 52.0, 892.0, -900.0, 906.0, 0.0, 14.0, 10.20, &|x, z| mixc([0.62, 0.92, 0.88], [0.18, 0.60, 0.80], smooth((x - shore(z)) / 70.0)));
     water_sheet(&mut b.far, -260.0, -8.0, -896.0, 896.0, -0.02, 14.0, 0.10, &|x, _| mixc([0.50, 0.76, 0.72], [0.34, 0.62, 0.68], smooth((-80.0 - x) / 40.0)));
+    crate::vibe::danang(b);
     // white line where the waves end
     b.far.glow = 0.5;
-    b.far.wind = 0.35;
+    b.far.wind = 10.35;
     let mut z = -SZ;
     while z < SZ { let (a, c) = (shore(z), shore(z + 3.0)); b.far.quad(vec3(a - 0.3, 0.13, z), vec3(c - 0.3, 0.13, z + 3.0), vec3(c + 1.2, 0.10, z + 3.0), vec3(a + 1.2, 0.10, z), [1.0, 1.0, 0.98]); z += 3.0; }
     b.far.glow = 0.0;

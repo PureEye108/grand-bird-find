@@ -30,7 +30,8 @@ pub struct Item {
     pub fill: f32,
 }
 
-pub struct Frame<'a> {
+pub struct Frame<'a> { /// height of the sea now
+    pub tide: f32,
     pub view: Mat4,
     pub proj: Mat4,
     pub cam: Vec3,
@@ -100,12 +101,15 @@ uniform vec4 u_sun;
 varying vec3 v_w; varying vec3 v_n; varying vec4 v_c; varying vec4 v_l;
 void main(){
   vec4 w = u_model*vec4(in_pos,1.0);
-  float k = in_nrm.w*u_time.y;
+  // the sea has 10 more: it also goes up and down with the tide
+  float sea = step(5.0, in_nrm.w);
+  float k = (in_nrm.w - 10.0*sea)*u_time.y;
   float ph = w.x*0.31 + w.z*0.23;
   float t = u_time.x;
   w.x += k*(sin(t*1.3+ph)*0.6 + sin(t*2.9+ph*2.1)*0.25);
   w.z += k*(cos(t*1.1+ph*1.3)*0.5 + sin(t*3.3+ph)*0.2);
   w.y += k*sin(t*1.7+ph)*0.15;
+  w.y += sea*u_time.w;
   v_w = w.xyz;
   v_n = (u_model*vec4(in_nrm.xyz,0.0)).xyz;
   v_c = in_col/255.0;
@@ -397,7 +401,7 @@ impl Gfx {
             light: light.to_cols_array(),
             sun: v4(f.env.sun.to_array(), 1.3 / SHADOW as f32),
             cam: v4(f.cam.to_array(), 0.0),
-            time: [f.time, f.env.wind, f.shadow_r * 0.0022, 0.0],
+            time: [f.time, f.env.wind, f.shadow_r * 0.0022, f.tide],
             fog: f.env.fog,
             fogc: v4(f.env.fog_col, 0.0),
             sunc: v4(f.env.sun_col, 0.0),

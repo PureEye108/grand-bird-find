@@ -1,5 +1,16 @@
-//! All words of the program. To add a language: add its name to LANGS and one more text to every line.
-pub const LANGS: [&str; 2] = ["English", "Tiếng Việt"];
+//! The words of the program in English and Vietnamese. The other languages are in more.rs, found by the English text.
+//! To add a language: add its name to LANGS and one more text to every line of more.rs (tools/languages).
+use crate::more::MORE;
+pub const LANGS: [&str; 5] = ["English", "Tiếng Việt", "中文", "日本語", "한국어"];
+/// the text in this language; English when a line is missing
+pub fn p(l: usize, x: &[&'static str; 2]) -> &'static str {
+    if l < 2 || x[0].is_empty() { return x[l.min(1) * (l < 2) as usize]; }
+    MORE.binary_search_by(|m| m.0.cmp(x[0])).map_or(x[0], |i| MORE[i].1[l - 2])
+}
+pub fn comma(l: usize) -> &'static str { if l == 2 || l == 3 { "、" } else { ", " } }
+/// every text has all languages (used by the tests)
+#[cfg(not(target_arch = "wasm32"))]
+pub fn missing() -> Vec<&'static str> { T.iter().chain(F).map(|x| x.1[0]).filter(|e| MORE.binary_search_by(|m| m.0.cmp(e)).is_err()).collect() }
 const T: &[(&str, [&str; 2])] = &[
     ("play", ["Start", "Bắt đầu"]), ("what", ["Interactive learning software about real birds", "Phần mềm học tập tương tác về các loài chim có thật"]), ("book", ["Field book", "Sổ chim"]), ("shop", ["Camera shop", "Tiệm máy ảnh"]), ("places", ["Places", "Địa điểm"]), ("settings", ["Settings", "Cài đặt"]),
     ("quit", ["Quit", "Thoát"]), ("back", ["Back", "Quay lại"]), ("next", ["Next", "Tiếp"]), ("go", ["Let's go!", "Lên đường!"]), ("continue", ["Continue", "Tiếp tục"]),
@@ -18,11 +29,12 @@ const T: &[(&str, [&str; 2])] = &[
     ("p6", ["Island of sea birds", "Đảo chim biển"]), ("c6", ["Isle of May, Scotland", "Đảo May, Scotland"]), ("d6", ["Steep cliffs full of nests from April to August.", "Vách đá dựng đầy tổ chim từ tháng 4 đến tháng 8."]),
     ("p7", ["Snow and cranes", "Tuyết và sếu"]), ("c7", ["Kushiro, Japan", "Kushiro, Nhật Bản"]), ("d7", ["A river without ice, white fields and quiet woods.", "Dòng sông không đóng băng, cánh đồng trắng và rừng yên tĩnh."]),
     ("p8", ["Rainforest creek", "Lạch rừng mưa"]), ("c8", ["Daintree, Australia", "Daintree, Úc"]), ("d8", ["One of the oldest rainforests. Somebody big walks here.", "Một trong những rừng mưa cổ nhất. Có ai đó to lớn đi ở đây."]),
-    ("season", ["Most birds are here in this season. It is now", "Mùa này có nhiều chim nhất. Bây giờ là"]), ("i4t", ["Birds of six other countries", "Chim của sáu nước khác"]), ("madeup", ["The shape of this land is made up. The habitats and the birds are real.", "Hình dạng vùng đất này là tưởng tượng. Sinh cảnh và các loài chim là thật."]),
+    ("season", ["Most birds are here in this season. It is now", "Mùa này có nhiều chim nhất. Bây giờ là"]), ("i4t", ["Birds of seven other countries", "Chim của bảy nước khác"]), ("madeup", ["The shape of this land is made up. The habitats and the birds are real.", "Hình dạng vùng đất này là tưởng tượng. Sinh cảnh và các loài chim là thật."]),
     ("ticket", ["Ticket", "Vé"]), ("here", ["You are here", "Bạn ở đây"]), ("travel", ["Go there", "Đến đó"]), ("species", ["species", "loài"]),
     ("k_walk", ["W A S D  walk    R or Shift  run    Space  jump    1 2 3  stand, crouch, lie    B  bicycle    E  use", "W A S D  đi    R hoặc Shift  chạy    Phím cách  nhảy    1 2 3  đứng, cúi, nằm    B  xe đạp    E  dùng"]),
     ("k_cam", ["Right mouse  camera    F  binoculars    M  map    J  missions    Tab  field book    Esc  menu", "Chuột phải  máy ảnh    F  ống nhòm    M  bản đồ    J  nhiệm vụ    Tab  sổ chim    Esc  menu"]),
-    ("k_park", ["You stand still:  right mouse  camera    F  binoculars", "Xe đang đứng yên:  chuột phải  máy ảnh    F  ống nhòm"]), ("stopfirst", ["Stop first. Then you can take photos from the seat.", "Dừng xe đã. Rồi bạn có thể ngồi trên xe chụp ảnh."]),
+    ("k_row", ["W  paddle    S  back    A D  turn    E  at the bank: get off", "W  chèo tới    S  lùi    A D  quay    E  gần bờ: lên bờ"]), ("e_boat", ["Talk to Rau about a boat", "Hỏi chú Rau về thuyền"]), ("e_row", ["Get into the basket boat", "Lên thuyền thúng"]), ("p10", ["The great plain", "Đồng bằng lớn"]), ("c10", ["Serengeti, Tanzania", "Serengeti, Tanzania"]), ("d10", ["Big animals on yellow grass. You see them from the car.", "Thú lớn trên cỏ vàng. Bạn ngắm chúng từ trên xe."]), ("madeup9", ["The island has the real shape of An Hoi in Hoi An. Houses and fields on it are made up. (Map: OpenStreetMap)", "Hòn đảo có hình dạng thật của cồn An Hội ở Hội An. Nhà và ruộng trên đó là tưởng tượng. (Bản đồ: OpenStreetMap)"]), ("p9", ["Old town and river", "Phố cổ và dòng sông"]), ("c9", ["Hoi An", "Hội An"]), ("d9", ["Yellow houses, rice fields and palms in the water. By boat you come close.", "Nhà vàng, ruộng lúa và dừa nước. Đi thuyền thì đến gần chim hơn."]),
+    ("k_seat", ["Your hands are free:  right mouse  camera    F  binoculars    E  get off", "Bạn rảnh tay:  chuột phải  máy ảnh    F  ống nhòm    E  xuống xe"]), ("k_park", ["You stand still:  right mouse  camera    F  binoculars", "Xe đang đứng yên:  chuột phải  máy ảnh    F  ống nhòm"]), ("stopfirst", ["Stop first. Then you can take photos from the seat.", "Dừng xe đã. Rồi bạn có thể ngồi trên xe chụp ảnh."]),
     ("k_drive", ["W  drive    S  brake and back    A D  steer    E  get off", "W  chạy    S  phanh và lùi    A D  lái    E  xuống xe"]),
     ("k_shoot", ["Left mouse  photo    Wheel  zoom    Shift  hold your breath", "Chuột trái  chụp    Con lăn  zoom    Shift  nín thở"]),
     ("k_bino", ["Turn slowly to search    Wheel  wide or near    Right mouse  camera    F  put away", "Xoay chậm để tìm    Con lăn  rộng hoặc gần    Chuột phải  máy ảnh    F  cất đi"]),
@@ -102,18 +114,18 @@ const F: &[(&str, [&str; 2])] = &[
     ("tapcard", ["Touch a bird to read more about it.", "Chạm vào một con chim để đọc thêm."]),
     ("mv_t", ["Three ways to move, and four buttons", "Ba cách di chuyển và bốn nút"]), ("mouse", ["Turning speed", "Tốc độ xoay"]),
 ];
-pub fn t(l: usize, k: &str) -> &'static str { if crate::plat::touch() { if let Some(x) = F.iter().find(|x| x.0 == k) { return x.1[l]; } } T.iter().find(|x| x.0 == k).map_or("?", |x| x.1[l]) }
+pub fn t(l: usize, k: &str) -> &'static str { if crate::plat::touch() { if let Some(x) = F.iter().find(|x| x.0 == k) { return p(l, &x.1); } } T.iter().find(|x| x.0 == k).map_or("?", |x| p(l, &x.1)) }
 
-/// language of the computer: 1 = Vietnamese
+/// language of the computer
 pub fn system() -> usize {
     #[cfg(windows)]
     {
         #[link(name = "kernel32")]
         unsafe extern "system" { fn GetUserDefaultUILanguage() -> u16; }
-        return if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x2a { 1 } else { 0 };
+        return match unsafe { GetUserDefaultUILanguage() } & 0x3ff { 0x2a => 1, 0x04 => 2, 0x11 => 3, 0x12 => 4, _ => 0 };
     }
-    #[cfg(not(windows))]
-    { #[cfg(target_arch = "wasm32")]
-      if crate::plat::vi() { return 1; }
-      if std::env::var("LANG").unwrap_or_default().starts_with("vi") { 1 } else { 0 } }
+    #[cfg(target_arch = "wasm32")]
+    { return crate::plat::lang().min(LANGS.len() - 1); }
+    #[cfg(not(any(windows, target_arch = "wasm32")))]
+    { let v = std::env::var("LANG").unwrap_or_default(); ["vi", "zh", "ja", "ko"].iter().position(|x| v.starts_with(x)).map_or(0, |i| i + 1) }
 }

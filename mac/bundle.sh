@@ -14,7 +14,7 @@ one() { # program, name, icon, id
 <key>CFBundleName</key><string>$2</string><key>CFBundleDisplayName</key><string>$2</string>
 <key>CFBundleIdentifier</key><string>art.pureeye.$4</string><key>CFBundleExecutable</key><string>$1</string>
 <key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.5.1</string><key>CFBundleVersion</key><string>0.5.1</string>
+<key>CFBundleShortVersionString</key><string>0.7.8</string><key>CFBundleVersion</key><string>0.7.8</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string><key>NSHighResolutionCapable</key><true/>
 </dict></plist>

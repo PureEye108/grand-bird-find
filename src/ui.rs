@@ -4,11 +4,24 @@ use macroquad::prelude::*;
 pub struct Ui {
     bold: Font,
     med: Font,
+    /// Chinese, Japanese and Korean: normal and bold
+    east: [[Font; 2]; 3],
+    pub lang: usize,
+    /// letters that the bold fonts of Chinese and Japanese have; others (names) are written in the normal one
+    thick: [std::collections::HashSet<char>; 2],
     /// mouse in the 1080 high picture, and was it clicked in this frame
     pub m: (f32, f32),
     pub click: bool,
     pub down: bool,
     pub over: std::cell::Cell<bool>,
+    /// buttons of the last picture, and the one chosen with the arrow keys (its middle)
+    pub all: std::cell::RefCell<Vec<(f32, f32, f32, f32)>>,
+    pub sel: Option<(f32, f32)>,
+    /// the button for Enter when nothing is chosen
+    pub first: std::cell::Cell<Option<(f32, f32)>>,
+    /// the page is new and the mouse has not moved: the main button is chosen already
+    pub auto: bool,
+    old_m: (f32, f32),
     /// places for fingers in this picture: x, y, w, h, what
     pub hot: std::cell::RefCell<Vec<(f32, f32, f32, f32, u8)>>,
 }
@@ -33,7 +46,10 @@ impl Ui {
     pub fn new() -> Ui {
         let bold = load_ttf_font_from_bytes(include_bytes!("../assets/Baloo2-700.ttf")).unwrap();
         let med = load_ttf_font_from_bytes(include_bytes!("../assets/Baloo2-500.ttf")).unwrap();
-        Ui { bold, med, m: (0.0, 0.0), click: false, down: false, over: std::cell::Cell::new(false), hot: Default::default() }
+        macro_rules! f { ($n:literal) => { load_ttf_font_from_bytes(include_bytes!(concat!("../assets/", $n, ".ttf"))).unwrap() } }
+        let east = [[f!("zh500"), f!("zh700")], [f!("ja500"), f!("ja700")], [f!("ko"), f!("ko")]];
+        let thick = [0, 1].map(|i| crate::more::MORE.iter().flat_map(|m| m.1[i].chars()).chain("、。，！？：；（）「」『』“”‘’…～・ー中文日本語".chars()).collect());
+        Ui { east, lang: 0, thick, bold, med, m: (0.0, 0.0), click: false, down: false, over: std::cell::Cell::new(false), all: Default::default(), sel: None, first: Default::default(), auto: false, old_m: (0.0, 0.0), hot: Default::default() }
     }
     pub fn s(&self) -> f32 {
         screen_height() / 1080.0
@@ -61,16 +77,41 @@ impl Ui {
         }
         self.rr(x, y, w, h, r, c);
     }
+    /// pieces of a text with the font for each: Baloo has no letters of East Asia
+    fn runs<'a>(&'a self, t: &'a str) -> impl Iterator<Item = (&'a str, usize)> {
+        let han = if self.lang == 3 { 2 } else { 1 };
+        let kind = move |c: char| { let k_ = match c as u32 { 0xAC00..=0xD7A3 | 0x3131..=0x318E => 3, 0x3040..=0x30FF => 2, 0x2E80..=0x9FFF | 0xFF00..=0xFFEF => han, _ => 0usize }; if (k_ == 1 || k_ == 2) && !self.thick[k_ - 1].contains(&c) { k_ + 3 } else { k_ } };
+        let mut rest = t;
+        std::iter::from_fn(move || {
+            let k0 = kind(rest.chars().next()?);
+            let e = rest.char_indices().find(|c| kind(c.1) != k0).map_or(rest.len(), |c| c.0);
+            let (a, b) = rest.split_at(e);
+            rest = b;
+            Some((a, k0))
+        })
+    }
+    /// font, size of the letters in the font picture, scale. East Asia has thousands of letters: only a few sizes are kept and scaled
+    fn face(&self, k_: usize, px: f32, bold: bool) -> (&Font, u16, f32) {
+        let (k_, bold) = if k_ > 3 { (k_ - 3, false) } else { (k_, bold) };
+        if k_ == 0 { return (if bold { &self.bold } else { &self.med }, px.round() as u16, 1.0); }
+        let px = px * if k_ == 3 { 1.0 } else { 0.90 };
+        let step = if px <= 20.0 { 4.0 } else { 8.0 };
+        let fs = ((px / step).ceil() * step).max(8.0);
+        (&self.east[k_ - 1][bold as usize], fs as u16, px / fs)
+    }
     pub fn text(&self, t: &str, x: f32, y: f32, size: f32, c: Color, bold: bool) -> f32 {
         let s = self.s();
-        let font = if bold { &self.bold } else { &self.med };
-        let fs = (size * s).round() as u16;
-        draw_text_ex(t, x * s, y * s, TextParams { font: Some(font), font_size: fs, color: c, ..Default::default() });
-        measure_text(t, Some(font), fs, 1.0).width / s
+        let mut w = 0.0;
+        for (r, k_) in self.runs(t) {
+            let (font, fs, sc) = self.face(k_, size * s, bold);
+            draw_text_ex(r, x * s + w, y * s, TextParams { font: Some(font), font_size: fs, font_scale: sc, color: c, ..Default::default() });
+            w += measure_text(r, Some(font), fs, sc).width;
+        }
+        w / s
     }
     pub fn width(&self, t: &str, size: f32, bold: bool) -> f32 {
         let s = self.s();
-        measure_text(t, Some(if bold { &self.bold } else { &self.med }), (size * s).round() as u16, 1.0).width / s
+        self.runs(t).map(|(r, k_)| { let (font, fs, sc) = self.face(k_, size * s, bold); measure_text(r, Some(font), fs, sc).width }).sum::<f32>() / s
     }
     pub fn tri(&self, p: [(f32, f32); 3], c: Color) {
         let s = self.s();
@@ -152,10 +193,33 @@ impl Ui {
     }
 
 
+    /// the arrow keys choose a button, Enter or Space presses it; the mouse takes over when it moves
+    pub fn choose(&mut self, side: bool) {
+        use macroquad::prelude::is_key_pressed as p;
+        let all = self.all.take();
+        let first = self.first.take();
+        let d = if p(KeyCode::Down) { (0.0, 1.0) } else if p(KeyCode::Up) { (0.0, -1.0) } else if side && p(KeyCode::Right) { (1.0, 0.0) } else if side && p(KeyCode::Left) { (-1.0, 0.0) } else { (0.0, 0.0) };
+        if d != (0.0, 0.0) && !all.is_empty() {
+            crate::keys::eat(true);
+            self.sel = match self.sel.or(first) {
+                Some(s) => Some(crate::keys::next(&all, s, d).unwrap_or(s)),
+                // the first button that is not "Back" in the corner
+                None => all.iter().find(|q| q.1 > 130.0).or(all.first()).map(|q| (q.0 + q.2 * 0.5, q.1 + q.3 * 0.5)),
+            };
+        }
+        if self.auto && self.sel.is_none() { self.sel = first; }
+        if let Some(s) = self.sel {
+            self.m = s;
+            if p(KeyCode::Enter) || p(KeyCode::KpEnter) || p(KeyCode::Space) { self.click = true; crate::keys::eat(true); }
+        }
+    }
     pub fn begin(&mut self) {
         let s = self.s();
         let p = mouse_position();
         self.m = (p.0 / s, p.1 / s);
+        crate::keys::eat(false);
+        if (self.m.0 - self.old_m.0).abs() + (self.m.1 - self.old_m.1).abs() > 3.0 { self.sel = None; self.auto = false; }
+        self.old_m = self.m;
         self.click = is_mouse_button_pressed(MouseButton::Left);
         self.down = is_mouse_button_down(MouseButton::Left);
         self.over.set(false);
@@ -175,6 +239,8 @@ impl Ui {
     pub fn hit(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         let o = self.m.0 >= x && self.m.0 <= x + w && self.m.1 >= y && self.m.1 <= y + h;
         if o { self.over.set(true); }
+        if w * h < 420000.0 { self.all.borrow_mut().push((x, y, w, h)); }
+        if o && self.sel.is_some() { let r = (h * 0.42).min(44.0) + 9.0; self.rr(x - 12.0, y - 12.0, w + 24.0, h + 24.0, r + 3.0, INK); self.rr(x - 7.0, y - 7.0, w + 14.0, h + 14.0, r, SUN); }
         o
     }
     /// the menu icons by number
@@ -260,9 +326,23 @@ impl Ui {
         let mut line = String::new();
         let mut y = y;
         let mut n = 0;
-        let words: Vec<&str> = t.split_whitespace().collect();
-        for (i, wd) in words.iter().enumerate() {
-            let probe = if line.is_empty() { wd.to_string() } else { format!("{line} {wd}") };
+        // Chinese and Japanese have no spaces: a line may end after every letter, but not before a closing mark
+        let mut words: Vec<(bool, String)> = vec![];
+        for w0 in t.split_whitespace() {
+            let mut first = true;
+            let mut open = false;
+            for c in w0.chars() {
+                let wide = matches!(c as u32, 0x2E80..=0x9FFF | 0xFF00..=0xFFEF | 0x2026);
+                let close = "、。，！？：；）」』”’…ーぁぃぅぇぉっゃゅょァィゥェォッャュョ".contains(c);
+                let last = words.last().and_then(|q| q.1.chars().last());
+                let after = last.is_some_and(|q| matches!(q as u32, 0x2E80..=0x9FFF | 0xFF00..=0xFFEF | 0x2026));
+                if first || ((wide || after) && !close && !open) { words.push((first, c.to_string())); } else { words.last_mut().unwrap().1.push(c); }
+                open = "（「『“‘".contains(c);
+                first = false;
+            }
+        }
+        for (i, (sp, wd)) in words.iter().enumerate() {
+            let probe = if line.is_empty() { wd.to_string() } else if *sp { format!("{line} {wd}") } else { format!("{line}{wd}") };
             if self.width(&probe, size, bold) > w && !line.is_empty() {
                 n += 1;
                 if n == max { self.text(&(line.clone() + "..."), x, y, size, c, bold); return y + size * 1.28; }

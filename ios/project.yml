@@ -3,7 +3,7 @@ options:
   bundleIdPrefix: art.pureeye
   deploymentTarget: { iOS: "16.4" }
 settings:
-  base: { MARKETING_VERSION: "0.5.1", CURRENT_PROJECT_VERSION: "1", SWIFT_VERSION: "5.0", CODE_SIGN_STYLE: Automatic }
+  base: { MARKETING_VERSION: "0.7.8", CURRENT_PROJECT_VERSION: "1", SWIFT_VERSION: "5.0", CODE_SIGN_STYLE: Automatic }
 targets:
   GrandBirdLearning:
     type: application

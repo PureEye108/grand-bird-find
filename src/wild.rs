@@ -17,11 +17,13 @@ pub fn tx(k: usize, z: f32) -> f32 {
         5 => 15.0 * (z * 0.018).sin() + 3.5 * (z * 0.050 + 2.0).sin(),
         6 => 8.0 * (z * 0.015).sin(),
         7 => 10.0 * (z * 0.013 + 0.5).sin() + 3.0 * (z * 0.041).sin(),
+        9 => crate::isle::road(z),
+        10 => 18.0 * (z * 0.0095 + 0.6).sin() + 5.0 * (z * 0.031).sin(),
         _ => 13.0 * (z * 0.017).sin() + 5.0 * (z * 0.047).sin(),
     }
 }
 pub fn ty(k: usize, z: f32) -> f32 {
-    match k { 3 => 2.0, 4 => 3.0 + 0.5 * (z * 0.02).sin(), 5 => 40.0 + 0.05 * z + 4.0 * (z * 0.018).sin(), 6 => 19.0 + 2.5 * (z * 0.012).sin(), 7 => 3.0, _ => 4.0 + 1.0 * (z * 0.02).sin() }
+    match k { 3 => 2.0, 4 => 3.0 + 0.5 * (z * 0.02).sin(), 5 => 40.0 + 0.05 * z + 4.0 * (z * 0.018).sin(), 6 => 19.0 + 2.5 * (z * 0.012).sin(), 7 => 3.0, 9 => crate::hoian::road_y(z), 10 => 4.2 + 0.9 * (z * 0.017).sin(), _ => 4.0 + 1.0 * (z * 0.02).sin() }
 }
 /// the edge of the water or of the cliff
 fn lake_x(z: f32) -> f32 { -50.0 + 13.0 * (z * 0.013).sin() + 6.0 * (z * 0.047).sin() }
@@ -30,6 +32,12 @@ fn shore_x(z: f32) -> f32 { 150.0 + 7.0 * (z * 0.03).sin() + 3.0 * (z * 0.09).si
 fn river_x(z: f32) -> f32 { -50.0 + 11.0 * (z * 0.014).sin() + 5.0 * (z * 0.043).sin() }
 fn creek_x(z: f32) -> f32 { tx(8, z) + 27.0 + 6.0 * (z * 0.031).sin() }
 fn creek_w(z: f32) -> f32 { 2.6 + 9.0 * smooth((z - 215.0) / 45.0) }
+/// the river of the hippos, and its pools
+pub fn mara(z: f32) -> f32 { -74.0 + 13.0 * (z * 0.012 + 0.4).sin() + 5.0 * (z * 0.045).sin() }
+pub const POOLS: [f32; 3] = [-190.0, -10.0, 215.0];
+pub fn mara_w(z: f32) -> f32 { 4.0 + 13.0 * POOLS.iter().map(|p| 1.0 - smooth(((z - p).abs() - 16.0) / 20.0)).fold(0.0, f32::max) }
+/// hills of old rock in the plain: middle and size
+pub const KOPJES: [(f32, f32, f32); 5] = [(58.0, -250.0, 11.0), (-34.0, -95.0, 7.0), (70.0, 48.0, 13.0), (52.0, 285.0, 10.0), (140.0, 170.0, 15.0)];
 /// open spots in the forest
 fn glade(k: usize, x: f32, z: f32) -> f32 {
     let g: &[(f32, f32)] = if k == 5 { &[(-215.0, -135.0), (35.0, 100.0), (275.0, 330.0)] } else { &[(-70.0, 15.0), (-330.0, -285.0), (150.0, 195.0)] };
@@ -39,6 +47,7 @@ fn glade(k: usize, x: f32, z: f32) -> f32 {
 fn wood(k: usize, x: f32, z: f32) -> f32 { noise(x * 0.022 + k as f32 * 7.0, z * 0.022 + 3.0) }
 
 pub fn base(k: usize, x: f32, z: f32) -> f32 {
+    if k == 9 { return crate::hoian::base(x, z); }
     let dx = x - tx(k, z);
     let t = ty(k, z);
     let n = noise(x * 0.05 + 3.0, z * 0.05);
@@ -79,6 +88,12 @@ pub fn base(k: usize, x: f32, z: f32) -> f32 {
             let y = if d < 6.0 { -1.1 } else if d < 15.0 { -1.1 + 1.12 * smooth((d - 6.0) / 9.0) } else { 0.02 + 0.30 * smooth((d - 15.0) / 6.0) + 2.4 * smooth((d - 21.0) / 14.0) } + 0.14 * (small - 0.5);
             near(y + 0.5 * (n - 0.5) * smooth((d - 30.0) / 10.0) + smooth((x - 70.0) / 120.0) * (16.0 + 10.0 * n), 6.0)
         }
+        10 => {
+            let c = (x - mara(z)).abs() - mara_w(z);
+            let land = t + 2.6 * (noise(x * 0.012 + 5.0, z * 0.012) - 0.5) + 0.7 * (n - 0.5) + 0.16 * (small - 0.5) + smooth((x - 170.0) / 120.0) * 16.0 * noise(x * 0.01, z * 0.01 + 9.0);
+            let bank = if c < 0.0 { -0.5 - 1.1 * smooth(-c / 6.0) } else { -0.5 + 0.9 * smooth(c / 3.0) };
+            near(bank + (land - bank) * smooth((c - 2.5) / 12.0), 7.0)
+        }
         _ => {
             let c = (x - creek_x(z)).abs() - creek_w(z);
             let land = t + (n - 0.5) * 3.0 * smooth((dx.abs() - 6.0) / 12.0) + 0.6 * (small - 0.5) + if dx < 0.0 { (-dx - 20.0).max(0.0) * 0.16 } else { (dx - 48.0).max(0.0) * 0.10 };
@@ -91,6 +106,7 @@ pub fn base(k: usize, x: f32, z: f32) -> f32 {
 }
 
 pub fn plan(k: usize) -> Vec<(f32, u8, Vec<Vec2>)> {
+    if k == 9 { return crate::hoian::plan(); }
     // points beside the road: metres from its middle, and z
     let r = |v: &[(f32, f32)]| v.iter().map(|(d, z)| vec2(tx(k, *z) + d, *z)).collect::<Vec<_>>();
     let along = |f: &dyn Fn(f32) -> f32, z0: f32, z1: f32| { let n = ((z1 - z0) / 22.0) as i32; (0..=n).map(|i| { let z = z0 + (z1 - z0) * i as f32 / n as f32; vec2(f(z), z) }).collect::<Vec<_>>() };
@@ -123,6 +139,15 @@ pub fn plan(k: usize) -> Vec<(f32, u8, Vec<Vec2>)> {
             (0.9, 0, r(&[(2.4, -260.0), (30.0, -245.0), (66.0, -205.0), (88.0, -140.0), (78.0, -70.0), (40.0, -30.0), (2.4, -15.0)])),
             (0.9, 0, r(&[(2.4, 60.0), (30.0, 76.0), (70.0, 120.0), (90.0, 185.0), (74.0, 245.0), (34.0, 280.0), (2.4, 292.0)])),
         ] }
+        10 => { let p = |z: f32| vec2(mara(z) + mara_w(z) + 9.0, z); vec![
+            // short tracks to the places where people may get out, and two loops for cars
+            (1.3, 0, { let mut v = r(&[(-2.4, -232.0), (-16.0, -226.0)]); v.push(vec2((v[1].x + p(-200.0).x) * 0.5, -212.0)); v.push(p(-200.0)); v.push(p(-182.0)); v.push(vec2((tx(k, -160.0) - 16.0 + p(-182.0).x) * 0.5, -168.0)); v.extend(r(&[(-14.0, -158.0), (-2.4, -150.0)])); v }),
+            (1.3, 0, { let mut v = r(&[(-2.4, -44.0), (-14.0, -38.0)]); v.push(p(-18.0)); v.push(p(0.0)); v.extend(r(&[(-14.0, 24.0), (-2.4, 32.0)])); v }),
+            (1.3, 0, { let mut v = r(&[(-2.4, 180.0), (-14.0, 186.0)]); v.push(p(206.0)); v.push(p(224.0)); v.extend(r(&[(-14.0, 246.0), (-2.4, 254.0)])); v }),
+            (1.3, 0, r(&[(2.4, -322.0), (26.0, -306.0), (58.0, -278.0), (84.0, -240.0), (76.0, -196.0), (44.0, -160.0), (2.4, -138.0)])),
+            (1.3, 0, r(&[(2.4, -60.0), (30.0, -40.0), (66.0, -4.0), (102.0, 40.0), (94.0, 92.0), (50.0, 118.0), (2.4, 130.0)])),
+            (1.3, 0, r(&[(2.4, 150.0), (36.0, 166.0), (82.0, 196.0), (104.0, 250.0), (84.0, 306.0), (40.0, 330.0), (2.4, 342.0)])),
+        ] }
         _ => { let f = |z: f32| creek_x(z) - creek_w(z) - 6.0; vec![
             (0.8, 0, along(&f, -330.0, 330.0)), (0.8, 0, link(&f, -290.0, 1.0)), (0.8, 0, link(&f, -40.0, 1.0)), (0.8, 0, link(&f, 170.0, 1.0)), (0.8, 0, link(&f, 320.0, 1.0)),
             (0.8, 0, r(&[(-2.4, -230.0), (-18.0, -216.0), (-42.0, -180.0), (-54.0, -125.0), (-44.0, -75.0), (-20.0, -48.0), (-2.4, -38.0)])),
@@ -133,18 +158,20 @@ pub fn plan(k: usize) -> Vec<(f32, u8, Vec<Vec2>)> {
 
 pub fn hab_of(k: usize, x: f32, z: f32, y: f32) -> Hab {
     match k {
+        9 => crate::hoian::hab_of(x, z, y),
         3 => if y < -0.35 { Hab::Lake } else if y < 0.50 { Hab::Wet } else if wood(k, x, z) > 0.50 { Hab::Edge } else { Hab::Grass },
         4 => if y < -0.32 { Hab::Lake } else if y < 0.45 { Hab::Wet } else if wood(k, x, z) > 0.56 { Hab::Edge } else { Hab::Grass },
         5 => if glade(5, x, z) > 0.4 || (x - tx(5, z)).abs() < TW + 1.5 { Hab::Edge } else { Hab::Forest },
         6 => if x < cliff_x(z) && x > cliff_x(z) - 27.0 { Hab::Cliff } else if y < -0.05 { Hab::Lake } else if x > 100.0 && x > shore_x(z) - 11.0 { Hab::Rocks } else if x < tx(6, z) - 3.0 { Hab::Cliff } else { Hab::Grass },
         7 => { let d = (x - river_x(z)).abs(); if d < 9.0 { Hab::Lake } else if d < 21.0 { Hab::Wet } else if x > 62.0 + 26.0 * (wood(k, x, z) - 0.5) { Hab::Forest } else if wood(k, x, z) > 0.57 { Hab::Edge } else { Hab::Grass } }
+        10 => { let c = (x - mara(z)).abs() - mara_w(z); if c < 0.5 { Hab::Lake } else if c < 5.0 { Hab::Wet } else if c < 22.0 && wood(k, x, z) > 0.42 || wood(k, x, z) > 0.66 { Hab::Edge } else { Hab::Grass } }
         _ => { let c = (x - creek_x(z)).abs() - creek_w(z); if c < 5.0 { if z > 235.0 { Hab::River } else { Hab::Stream } } else if glade(8, x, z) > 0.4 || (x - tx(8, z)).abs() < TW + 2.0 { Hab::Edge } else { Hab::Forest } }
     }
 }
 
 /// the habitats of a place
 pub fn habs(k: usize) -> &'static [Hab] {
-    match k { 3 => &[Hab::Wet, Hab::Grass, Hab::Edge, Hab::Lake], 4 => &[Hab::Lake, Hab::Wet, Hab::Grass, Hab::Edge], 5 => &[Hab::Forest, Hab::Edge], 6 => &[Hab::Cliff, Hab::Rocks, Hab::Lake], 7 => &[Hab::Lake, Hab::Wet, Hab::Grass, Hab::Edge, Hab::Forest], _ => &[Hab::Forest, Hab::Edge, Hab::Stream, Hab::River, Hab::Sky] }
+    match k { 3 => &[Hab::Wet, Hab::Grass, Hab::Edge, Hab::Lake], 4 => &[Hab::Lake, Hab::Wet, Hab::Grass, Hab::Edge], 5 => &[Hab::Forest, Hab::Edge], 6 => &[Hab::Cliff, Hab::Rocks, Hab::Lake], 7 => &[Hab::Lake, Hab::Wet, Hab::Grass, Hab::Edge, Hab::Forest], 9 => &[Hab::Park, Hab::River, Hab::Wet, Hab::Edge, Hab::Lake, Hab::Sky], 10 => &[Hab::Grass, Hab::Edge, Hab::Wet, Hab::Lake], _ => &[Hab::Forest, Hab::Edge, Hab::Stream, Hab::River, Hab::Sky] }
 }
 struct Th { track: C3, grass: [C3; 3], bush: Option<C3>, flowers: bool, fern: bool, leaf: Option<C3> }
 fn theme(k: usize) -> Th {
@@ -154,6 +181,8 @@ fn theme(k: usize) -> Th {
         5 => Th { track: [0.62, 0.48, 0.35], grass: [[0.42, 0.66, 0.30], [0.50, 0.72, 0.32], [0.36, 0.60, 0.28]], bush: Some([0.26, 0.54, 0.26]), flowers: true, fern: true, leaf: Some([0.25, 0.52, 0.25]) },
         6 => Th { track: [0.66, 0.60, 0.46], grass: [[0.50, 0.70, 0.32], [0.60, 0.74, 0.36], [0.44, 0.64, 0.32]], bush: None, flowers: false, fern: false, leaf: None },
         7 => Th { track: [0.80, 0.82, 0.86], grass: [[0.80, 0.70, 0.46], [0.86, 0.78, 0.54], [0.72, 0.62, 0.42]], bush: None, flowers: false, fern: false, leaf: None },
+        9 => Th { track: [0.80, 0.70, 0.56], grass: [[0.48, 0.74, 0.30], [0.60, 0.78, 0.34], [0.42, 0.66, 0.28]], bush: Some([0.32, 0.60, 0.26]), flowers: true, fern: false, leaf: Some([0.30, 0.58, 0.26]) },
+        10 => Th { track: [0.84, 0.70, 0.50], grass: [[0.90, 0.78, 0.42], [0.84, 0.76, 0.40], [0.74, 0.74, 0.36]], bush: Some([0.52, 0.60, 0.28]), flowers: false, fern: false, leaf: Some([0.46, 0.58, 0.26]) },
         _ => Th { track: [0.72, 0.46, 0.32], grass: [[0.40, 0.68, 0.28], [0.50, 0.74, 0.30], [0.34, 0.60, 0.26]], bush: Some([0.24, 0.54, 0.24]), flowers: true, fern: true, leaf: Some([0.22, 0.50, 0.24]) },
     }
 }
@@ -318,6 +347,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         match k {
             3 => if p.y < 0.02 { [0.42, 0.42, 0.30] } else if p.y < 0.45 { mixc([0.50, 0.46, 0.32], [0.52, 0.68, 0.32], smooth((p.y - 0.1) / 0.3)) } else { mixc(mix, [0.80, 0.70, 0.48], smooth((a - 0.55) / 0.3) * 0.7) },
             4 => if p.y < 0.5 { mixc([0.72, 0.66, 0.58], [0.88, 0.80, 0.68], smooth((p.y + 0.1) / 0.5)) } else { mixc(mix, [0.80, 0.62, 0.42], smooth((a - 0.62) / 0.3) * 0.6) },
+            10 => if p.y < 0.15 { [0.52, 0.42, 0.30] } else if p.y < 1.2 { mixc([0.66, 0.52, 0.36], mix, smooth((p.y - 0.3) / 0.9)) } else { mixc(mix, [0.94, 0.84, 0.54], smooth((noise(p.x * 0.05, p.z * 0.05) - 0.45) / 0.3) * 0.7) },
             6 => {
                 if n.y < 0.72 { return mulc([0.46, 0.44, 0.43], 0.80 + 0.4 * noise(p.y * 0.9, p.z * 0.25)); }
                 if p.x > 100.0 && p.y < 1.4 { return mixc([0.42, 0.40, 0.38], [0.60, 0.56, 0.46], a); }
@@ -326,6 +356,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
                 mix
             }
             7 => { let s: C3 = [0.93, 0.95, 0.99]; if p.y < 0.06 { [0.52, 0.50, 0.46] } else if p.y < 0.45 { mixc([0.78, 0.76, 0.70], s, a) } else { mixc(s, [0.84, 0.89, 0.97], smooth((a - 0.45) / 0.4)) } }
+            9 => crate::hoian::soil(p, a, mix),
             _ => {
                 if k == 8 && p.y < 0.35 { return mixc([0.50, 0.40, 0.29], [0.66, 0.54, 0.38], a); }
                 if hab(k, p.x, p.z) == Hab::Edge { return mix; }
@@ -345,18 +376,20 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         z += 1.5;
     }
     // ---------- water and far land ----------
-    let far: C3 = match k { 3 => [0.62, 0.70, 0.36], 4 => [0.80, 0.70, 0.42], 6 => [0.5, 0.7, 0.35], 7 => [0.92, 0.94, 0.99], _ => [0.30, 0.50, 0.26] };
+    let far: C3 = match k { 3 => [0.62, 0.70, 0.36], 4 => [0.80, 0.70, 0.42], 10 => [0.88, 0.77, 0.43], 6 => [0.5, 0.7, 0.35], 7 => [0.92, 0.94, 0.99], _ => [0.30, 0.50, 0.26] };
     match k {
         3 => water_sheet(&mut b.far, -308.0, 308.0, -462.0, 462.0, 0.0, 14.0, 0.05, &|x, z| mixc([0.50, 0.68, 0.66], [0.40, 0.60, 0.66], noise(x * 0.02, z * 0.02))),
         4 => water_sheet(&mut b.far, -900.0, 0.0, -900.0, 906.0, 0.0, 14.0, 0.08, &|x, z| mixc([0.66, 0.78, 0.76], [0.44, 0.66, 0.76], smooth((lake_x(z) - 20.0 - x) / 90.0))),
-        6 => water_sheet(&mut b.far, -1200.0, 1200.0, -1200.0, 1200.0, 0.0, 20.0, 0.30, &|x, z| { let d = (cliff_x(z) - x).max(x - shore_x(z)); mixc([0.36, 0.66, 0.70], [0.16, 0.42, 0.58], smooth(d / 60.0)) }),
+        6 => water_sheet(&mut b.far, -1200.0, 1200.0, -1200.0, 1200.0, 0.0, 20.0, 10.30, &|x, z| { let d = (cliff_x(z) - x).max(x - shore_x(z)); mixc([0.36, 0.66, 0.70], [0.16, 0.42, 0.58], smooth(d / 60.0)) }),
         7 => water_sheet(&mut b.far, -120.0, 0.0, -462.0, 462.0, 0.0, 10.0, 0.05, &|x, z| mixc([0.36, 0.56, 0.68], [0.50, 0.68, 0.78], smooth(((x - river_x(z)).abs() - 6.0) / 9.0))),
+        9 => water_sheet(&mut b.far, -308.0, 308.0, -462.0, 462.0, 0.0, 9.0, 0.07, &|x, z| { let d = -crate::hoian::bank(x, z); mixc([0.56, 0.68, 0.56], [0.34, 0.60, 0.62], smooth((d + 2.0) / 9.0)) }),
+        10 => water_sheet(&mut b.far, -130.0, -20.0, -462.0, 462.0, 0.0, 6.0, 0.03, &|x, z| mixc([0.52, 0.52, 0.38], [0.42, 0.54, 0.46], smooth((mara_w(z) - (x - mara(z)).abs()) / 9.0))),
         8 => water_sheet(&mut b.far, -20.0, 90.0, -462.0, 462.0, 0.0, 6.0, 0.03, &|x, z| mixc([0.34, 0.50, 0.40], [0.44, 0.60, 0.50], noise(x * 0.05, z * 0.05))),
         _ => {}
     }
     if k != 6 && k != 5 {
         // the land goes on behind the edge of the map
-        let y = |s: f32, x: f32| if k == 4 && x < 0.0 { -4.0 } else if k == 7 && s < 0.0 { 2.0 } else { 2.2 };
+        let y = |s: f32, x: f32| if k == 4 && x < 0.0 { -4.0 } else if k == 7 && s < 0.0 { 2.0 } else if k == 9 { 1.4 } else if k == 10 { 3.2 } else { 2.2 };
         for (x0, x1, z0, z1) in [(-1400.0f32, -299.0f32, -1400.0f32, 1400.0f32), (299.0, 1400.0, -1400.0, 1400.0), (-300.0, 300.0, -1400.0, -449.0), (-300.0, 300.0, 449.0, 1400.0)] {
             if k == 4 && x1 < -200.0 { continue; }
             let x0 = if k == 4 && x0 > -301.0 && x0 < 0.0 { -44.0 } else { x0 };
@@ -369,7 +402,9 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         4 => &[(0.3, 900.0, 320.0, 95.0, [0.60, 0.62, 0.40]), (1.2, 1100.0, 380.0, 150.0, [0.62, 0.66, 0.56])],
         5 => &[(0.0, 640.0, 270.0, 190.0, [0.30, 0.50, 0.33]), (0.4, 780.0, 330.0, 240.0, [0.36, 0.54, 0.44]), (0.9, 940.0, 380.0, 310.0, [0.46, 0.60, 0.60])],
         6 => &[],
+        10 => &[(0.5, 1020.0, 330.0, 48.0, [0.72, 0.68, 0.46]), (1.3, 1200.0, 380.0, 120.0, [0.58, 0.64, 0.62])],
         7 => &[(0.2, 860.0, 330.0, 90.0, [0.80, 0.86, 0.95]), (1.0, 1080.0, 380.0, 230.0, [0.90, 0.93, 1.0])],
+        9 => &[(0.2, 980.0, 300.0, 60.0, [0.46, 0.62, 0.50]), (1.0, 1180.0, 380.0, 190.0, [0.54, 0.68, 0.70])],
         _ => &[(0.0, 700.0, 300.0, 150.0, [0.28, 0.48, 0.30]), (0.5, 900.0, 360.0, 260.0, [0.36, 0.54, 0.44])],
     };
     for (ring, (ph, dist, s, h, c)) in hills.iter().enumerate() {
@@ -400,7 +435,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
     }
 
     // ---------- trees ----------
-    let count = match k { 3 => 2600, 4 => 1700, 5 => 9800, 6 => 0, 7 => 3600, _ => 9400 };
+    let count = match k { 3 => 2600, 9 => 6500, 4 => 1700, 10 => 2400, 5 => 9800, 6 => 0, 7 => 3600, _ => 9400 };
     for _ in 0..count {
         let (x, z) = (b.r.r(-294.0, 294.0), b.r.r(-444.0, 444.0));
         let dx = (x - tx(k, z)).abs();
@@ -416,6 +451,13 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         let kk = b.r.f();
         let mut seat = true;
         match k {
+            10 => {
+                if h == Hab::Grass && f > 0.055 || h == Hab::Edge && f > 0.34 || near < 7.0 && kk < 0.5 || KOPJES.iter().any(|q| vec2(tx(10, q.1) + q.0 - x, q.1 - z).length() < q.2 + 3.0) { continue; }
+                let (m, r) = b.b(p);
+                // flat crowns on the plain, round green ones at the river
+                if (x - mara(z)).abs() < mara_w(z) + 20.0 && kk < 0.6 { let q = r.r(6.0, 11.0); broadleaf(m, r, p, q, sub); b.solid.push((p, 0.34, 3.8)); }
+                else { let hh = r.r(5.0, 9.0); acacia(m, r, p, hh, [0.46, 0.37, 0.28], th.leaf.unwrap(), 0.24, sub); b.solid.push((p, 0.14 + hh * 0.02, 3.0)); }
+            }
             3 | 4 => {
                 if h == Hab::Grass && f > if k == 3 { 0.05 } else { 0.06 } || h == Hab::Edge && f > if k == 3 { 0.30 } else { 0.24 } { continue; }
                 if near < 6.0 && kk < 0.4 { continue; }
@@ -425,6 +467,11 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
                 let bark: C3 = if yellow { [0.80, 0.78, 0.40] } else { [0.42, 0.34, 0.28] };
                 acacia(m, r, p, hh, bark, th.leaf.unwrap(), if k == 4 { 0.30 } else { 0.62 }, sub);
                 b.solid.push((p, 0.14 + hh * 0.02, 3.0));
+            }
+            9 => {
+                if crate::hoian::houses().iter().any(|q| (q.0.x - x).abs() < q.2 + 2.4 && (q.0.z - z).abs() < q.1 + 2.0) || h == Hab::Park && (f > 0.26 || near < 2.6) || h == Hab::Edge && f > 0.50 || near > 90.0 && f < 0.4 { continue; }
+                let (m, r) = b.b(p);
+                if kk < 0.45 { let q = r.r(6.0, 10.5); palm(m, r, p, q); seat = false; b.solid.push((p, 0.22, 5.0)); } else { let q = r.r(5.0, 9.5); broadleaf(m, r, p, q, sub); b.solid.push((p, 0.30, 3.6)); }
             }
             5 | 8 => {
                 if h == Hab::Edge && f > 0.10 || near > 34.0 && f < 0.50 { continue; }
@@ -461,7 +508,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
     }
 
     // ---------- small plants ----------
-    let small = match k { 3 => 15000, 4 => 15000, 5 => 12000, 6 => 11000, 7 => 9000, _ => 12000 };
+    let small = match k { 3 => 15000, 10 => 19000, 4 => 15000, 5 => 12000, 6 => 11000, 7 => 9000, _ => 12000 };
     for _ in 0..small {
         // near the ways, where people see them
         let (w, p) = &lines[if b.r.f() < 0.42 { 0 } else { 1 + (b.r.u() as usize) % (lines.len() - 1) }];
@@ -478,7 +525,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         let f = b.r.f();
         let c = b.r.pick(&th.grass);
         match h {
-            Hab::Wet | Hab::River => { let reed: C3 = if k == 7 { [0.84, 0.72, 0.46] } else { [0.58, 0.72, 0.34] }; if f < if k == 4 { 0.75 } else { 0.5 } { continue; } let (m, r) = b.s(p); let s = r.r(0.45, 1.0); tuft(m, r, p, s, reed); if f < 0.7 { tuft(m, r, p + vec3(0.3, 0.0, 0.2), s * 0.9, mulc(reed, 1.08)); } }
+            Hab::Wet | Hab::River => { let reed: C3 = if k == 7 { [0.84, 0.72, 0.46] } else { [0.58, 0.72, 0.34] }; if f < if k == 4 || k == 10 { 0.75 } else { 0.5 } { continue; } let (m, r) = b.s(p); let s = r.r(0.45, 1.0); tuft(m, r, p, s, reed); if f < 0.7 { tuft(m, r, p + vec3(0.3, 0.0, 0.2), s * 0.9, mulc(reed, 1.08)); } }
             Hab::Rocks => { if f < 0.12 { let sz = b.r.r(0.3, 0.9); let (m, r) = b.b(p); m.blob(p, vec3(sz, sz * 0.6, sz), 1, 0.22, r.u(), &|_, n| mulc([0.46, 0.44, 0.43], 0.86 + 0.16 * n.y)); } }
             Hab::Forest | Hab::Stream | Hab::Edge if th.fern => {
                 let far = d > w + 2.0;
@@ -487,10 +534,11 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
                 else if f < 0.66 && h != Hab::Edge { let (m, r) = b.s(p); let s = r.r(0.5, 1.0); fern(m, r, p, s); }
                 else { let (m, r) = b.s(p); let s = r.r(0.25, 0.65); tuft(m, r, p, s, c); }
             }
+            Hab::Park if k == 9 => { if f < 0.10 && d > w + 1.2 { let (m, r) = b.s(p); let s = r.r(0.14, 0.30); tuft(m, r, p, s, c); } }
             _ => {
                 if let (Some(l), true) = (th.bush, f < 0.05 && d > w + 2.5 && way_d(k, x, z) > 1.8) { let sz = b.r.r(0.6, 1.4); let (m, r) = b.b(p); let sd = r.u(); m.wind = 0.03; crown(m, p + Vec3::Y * sz * 0.35, vec3(sz, sz * 0.62, sz), mulc(l, r.r(0.9, 1.1)), 1, sd); m.wind = 0.0; }
                 else if k == 6 && f < 0.12 && h == Hab::Cliff { let (m, r) = b.s(p); m.glow = 0.2; for _ in 0..4 { let o = p + vec3(r.r(-0.3, 0.3), 0.10, r.r(-0.3, 0.3)); m.blob(o, Vec3::splat(0.05), 0, 0.0, 1, &|_, _| [0.93, 0.56, 0.72]); } m.glow = 0.0; }
-                else { if k == 7 && f < 0.45 { continue; } let (m, r) = b.s(p); let s = if k == 4 { r.r(0.4, 0.95) } else if k == 6 { r.r(0.14, 0.34) } else { r.r(0.3, 0.8) }; tuft(m, r, p, s, c); }
+                else { if k == 7 && f < 0.45 { continue; } let (m, r) = b.s(p); let s = if k == 4 { r.r(0.4, 0.95) } else if k == 10 { r.r(0.35, 0.80) } else if k == 6 { r.r(0.14, 0.34) } else { r.r(0.3, 0.8) }; tuft(m, r, p, s, c); }
             }
         }
     }
@@ -541,6 +589,12 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
                         4 if th.flowers => { let o = at(2.3); if ok(o) { let e = { let (m, r) = b.b(o); flower_bush(m, r, o, 0.75, open) }; b.perch("flower", e, open); } }
                         _ => { let o = at(jit); if ok(o) { dead(b, o, 3.8, open, "snag"); } }
                     },
+                    Hab::Park => match turn % 5 {
+                        0 => { let o = at(1.2); if ok(o) { b.perch("ground", o, open); } }
+                        1 => { let o = p[i] + s0 * s * (w - 0.4); b.perch("road", vec3(o.x, p[i].y.max(o.y) + 0.06, o.z), open); }
+                        _ => {}
+                    },
+                    Hab::River if k == 9 => {}
                     Hab::Stream | Hab::River => {
                         // over the water of the creek
                         let wx = creek_x(p[i].z) + (p[i].x - creek_x(p[i].z)).signum() * (creek_w(p[i].z) + 0.9);
@@ -549,6 +603,7 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
                         match turn % 4 { 0 => branch(b, k, o, open, 3 + (turn / 4) * 4), 1 => dead(b, o, 2.2, open, "snag"), 2 => stone(b, k, o, 0.6, open), _ => twig_bush(b, k, o, open) }
                         if h == Hab::River { let o = vec3(o.x - (wx - p[i].x).signum() * 1.2, 0.0, o.z + 1.6); let o = vec3(o.x, height(k, o.x, o.z).max(0.02), o.z); b.perch("ground", o, open); }
                     }
+                    Hab::Wet if k == 9 && crate::hoian::field(p[i].z) > 0.5 => {}
                     Hab::Wet => match turn % 4 {
                         0 => { let o = at(jit); if ok(o) && o.y > -0.1 { twig_bush(b, k, o, open); } }
                         1 => { let o = at(jit + 1.0); if ok(o) { dead(b, vec3(o.x, o.y.max(-0.3), o.z), 2.6, open, "snag"); } }
@@ -596,10 +651,81 @@ pub fn build(b: &mut Build, k: usize) -> (Vec<Vec3>, (Vec3, f32)) {
         m.prism(p + Vec3::Y * 12.9, p + Vec3::Y * 13.9, 1.2, 0.1, 10, [0.30, 0.32, 0.36], true);
         b.solid.push((p, 2.1, 13.0));
     }
+    if k == 9 { crate::hoian::build(b); }
+    if k == 10 { plain(b); }
     if k == 8 { for (x, z) in [(-60.0f32, -200.0f32), (40.0, 60.0), (30.0, 300.0), (-30.0, 360.0), (60.0, -330.0)] { b.perch("soar", vec3(x, 42.0, z), Vec3::X); } }
-    let sz = -20.0;
+    let sz = if k == 9 { -160.0 } else { -20.0 };
     let q = vec3(tx(k, sz + 9.0) + TW + 4.2, 0.0, sz + 9.0);
     let q = vec3(q.x, height(k, q.x, q.z), q.z);
-    if way_d(k, q.x, q.z) > 3.0 { hide(b, k, q, 3.14); }
+    if k != 9 && k != 10 && way_d(k, q.x, q.z) > 3.0 { hide(b, k, q, 3.14); }
     (lines[0].1.clone(), (vec3(tx(k, sz), ty(k, sz), sz), 0.0))
+}
+
+/// rocks, termite mounds, herds and the seats of the animals of the Serengeti
+fn plain(b: &mut Build) {
+    let k = 10;
+    let at = |x: f32, z: f32| vec3(x, height(k, x, z), z);
+    // kopjes: round old rocks on top of each other
+    for (i, (dx, z, s)) in KOPJES.iter().enumerate() {
+        let c = at(tx(k, *z) + dx, *z);
+        let mut m = Mesh::new();
+        m.vary = 0.05;
+        for j in 0..9i32 {
+            let a = j as f32 * 2.4 + i as f32;
+            let d = s * if j == 0 { 0.0 } else { 0.35 + 0.55 * hash2(j, i as i32 + 5) };
+            let r = s * if j == 0 { 0.62 } else { 0.22 + 0.24 * hash2(j, i as i32 + 9) };
+            let p = at(c.x + a.cos() * d, c.z + a.sin() * d);
+            let g = 0.90 + 0.16 * hash2(j, i as i32 + 3);
+            m.blob(p + Vec3::Y * r * 0.25, vec3(r, r * (0.62 + 0.3 * hash2(j, 7)), r * 0.9), 2, 0.12, (i * 20) as u32 + j as u32, &|_, n| mulc([0.70, 0.60, 0.50], g * (0.84 + 0.18 * n.y)));
+            b.solid.push((p, r * 0.92, r * 0.8));
+        }
+        b.big[cell(c.x, c.z)].add(&m, Mat4::IDENTITY);
+        for j in 0..4 { let a = j as f32 * 1.57 + 0.5; let p = at(c.x + a.cos() * (s + 1.5), c.z + a.sin() * (s + 1.5)); let (m, r) = b.b(p); let h = r.r(3.5, 5.5); acacia(m, r, p, h, [0.46, 0.37, 0.28], [0.42, 0.56, 0.26], 0.4, 1); b.solid.push((p, 0.2, 3.0)); }
+        let y = |x: f32, z: f32| top_of(&m, x, z);
+        if let Some(t) = y(c.x, c.z) { b.perch("rock", vec3(c.x, t, c.z), -Vec3::X); }
+        // lions rest in front of the rocks, on the side of the road
+        for j in 0..6i32 { let a = std::f32::consts::PI * (0.62 + 0.15 * j as f32); let q = s + 4.2 + 2.4 * (j % 2) as f32; let p = at(c.x + a.cos() * q, c.z + a.sin() * q); b.perch("rest", p, vec3(a.cos(), 0.0, a.sin())); }
+    }
+    // termite mounds
+    for i in 0..26i32 {
+        let z = -410.0 + 32.0 * i as f32 + 14.0 * hash2(i, 1);
+        let s = if i % 2 == 0 { 1.0 } else { -0.55 };
+        let x = tx(k, z) + s * (9.0 + 30.0 * hash2(i, 2));
+        if way_d(k, x, z) < 2.5 || height(k, x, z) < 1.6 || KOPJES.iter().any(|q| vec2(tx(k, q.1) + q.0 - x, q.1 - z).length() < q.2 + 5.0) { continue; }
+        let p = at(x, z);
+        let h = 1.0 + 0.9 * hash2(i, 3);
+        let (m, _) = b.b(p);
+        m.wind = 0.0;
+        m.prism(p - Vec3::Y * 0.3, p + Vec3::Y * h * 0.55, h * 0.95, h * 0.52, 8, [0.72, 0.50, 0.34], true);
+        m.prism(p + Vec3::Y * h * 0.5, p + Vec3::Y * h, h * 0.50, h * 0.30, 7, [0.76, 0.54, 0.37], true);
+        b.solid.push((p, h * 0.9, h));
+        if i % 3 == 0 { b.perch("mound", p + Vec3::Y * (h + 0.01), vec3(-s, 0.0, 0.0)); } else { b.perch("rock", p + Vec3::Y * (h + 0.01), vec3(-s, 0.0, 0.0)); }
+    }
+    // standing places of the herds: groups on the grass, seen from the road and the tracks
+    for i in 0..46i32 {
+        let z0 = -415.0 + 18.4 * i as f32;
+        let side = if i % 3 == 2 { -1.0 } else { 1.0 };
+        let d0 = if side > 0.0 { 20.0 + 62.0 * hash2(i, 11) } else { 15.0 + 12.0 * hash2(i, 11) };
+        for j in 0..16i32 {
+            let (u, v) = ((j % 4) as f32 - 1.5 + 0.7 * (hash2(j, i + 12) - 0.5), (j / 4) as f32 - 1.5 + 0.7 * (hash2(j, i + 13) - 0.5));
+            let (x, z) = (tx(k, z0) + side * d0 + u * 5.2, z0 + v * 5.2);
+            let p = at(x, z);
+            if p.y < 1.5 || (x - tx(k, z)).abs() < TW + 4.0 || way_d(k, x, z) < 4.0 || z.abs() > 436.0 || b.solid.iter().any(|q| vec2(q.0.x - x, q.0.z - z).length() < q.1 + 2.2) { continue; }
+            b.perch("herd", p, vec3(-side, 0.0, 0.3 * (v - u)).normalize());
+        }
+    }
+    // the backs of the hippos in the pools
+    for (i, pz) in POOLS.iter().enumerate() { for j in 0..14i32 {
+        let z = pz - 17.0 + 34.0 * hash2(j, i as i32 + 21);
+        let x = mara(z) + (mara_w(z) - 4.0) * (1.7 * hash2(j, i as i32 + 22) - 0.85);
+        if height(k, x, z) < -1.0 { b.perch("pool", vec3(x, 0.0, z), vec3(1.0, 0.0, 0.3)); }
+    } }
+    for z in [-300.0f32, 90.0, 320.0] { b.perch("soar", vec3(tx(k, z) + 30.0, 46.0, z), Vec3::X); }
+    // thousands far away: dark points on the plain
+    for i in 0..420i32 {
+        let (a, d) = (hash2(i, 31) * std::f32::consts::TAU, 330.0 + 260.0 * hash2(i, 32));
+        let (x, z) = (a.cos() * d, a.sin() * d * 1.2);
+        if x.abs() < 302.0 && z.abs() < 452.0 { continue; }
+        b.far.blob(vec3(x, 4.1, z), vec3(1.1, 0.75, 0.5), 0, 0.0, i as u32, &|_, _| [0.33, 0.29, 0.27]);
+    }
 }

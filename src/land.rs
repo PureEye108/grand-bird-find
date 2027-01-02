@@ -342,8 +342,11 @@ pub fn hab(kind: usize, x: f32, z: f32) -> Hab {
     }
 }
 
+/// what carries feet and wheels: the ground, or the bridge above it
+pub fn firm(kind: usize, x: f32, z: f32) -> f32 { let y = height(kind, x, z); if kind == crate::hoian::K { y.max(crate::hoian::deck(x, z)) } else { y } }
 /// height of a board walk at this spot, or far below when there is none
 pub fn boards(kind: usize, x: f32, z: f32) -> f32 {
+    if kind == crate::hoian::K { return crate::hoian::deck(x, z); }
     if kind != 1 || way_d(kind, x, z) > 0.05 { return -99.0; }
     let mut best = (1.3f32, -99.0f32);
     for w in ways(kind).iter().filter(|w| w.look == 2) {

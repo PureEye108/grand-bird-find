@@ -8,6 +8,7 @@ use std::f32::consts::TAU;
 use std::future::Future;
 
 const SR: usize = 44100;
+include!(concat!(env!("OUT_DIR"), "/voices.rs"));
 
 #[cfg(flute)]
 macro_rules! piece { ($n:literal) => { include_bytes!(concat!("../assets/flute/", $n, ".ogg")) }; }
@@ -33,6 +34,12 @@ pub struct Audio {
     /// browser: the piece now
     web: Option<usize>,
     motor: bool,
+    /// the browser plays a voice now
+    #[allow(dead_code)]
+    said: bool,
+    /// a voice that is read in the background: loudness and data; the voice now: sound and seconds
+    say_in: Option<(f32, std::sync::mpsc::Receiver<(Vec<u8>, f32)>)>,
+    say: Option<(Sound, f32)>,
     pub vol_music: f32,
     pub vol_sound: f32,
     pub log: Option<Vec<(f32, String, f32, f32)>>,
@@ -98,7 +105,7 @@ fn note(o: &mut [f32], t: f32, hz: f32, len: f32, amp: f32, kind: u8) {
 }
 
 /// which of the sounds of nature belongs to a place
-pub fn bed(kind: usize) -> u8 { [0, 1, 2, 0, 0, 2, 1, 0, 2][kind] }
+pub fn bed(kind: usize) -> u8 { [0, 1, 2, 0, 0, 2, 1, 0, 2, 2, 0][kind] }
 /// wind, waves, brook, night insects: 14 s loops
 fn nature(kind: u8) -> Vec<u8> {
     let n = SR * 14;
@@ -141,7 +148,7 @@ fn small(name: &str) -> Vec<f32> {
 
 impl Audio {
     pub fn new() -> Audio {
-        Audio { snd: HashMap::new(), live: vec![], looped: None, piece: None, coming: None, loud: 0.0, web: None, motor: false, vol_music: 0.5, vol_sound: 0.8, log: None, now: 0.0 }
+        Audio { snd: HashMap::new(), live: vec![], looped: None, piece: None, coming: None, loud: 0.0, web: None, motor: false, said: false, say_in: None, say: None, vol_music: 0.5, vol_sound: 0.8, log: None, now: 0.0 }
     }
     async fn add(&mut self, name: &str, l: Vec<u8>, r: Vec<u8>) {
         if let Ok(d) = std::env::var("DUMP") { let _ = std::fs::write(format!("{d}/{name}.wav"), if r.is_empty() { &l } else { &r }); }
@@ -182,6 +189,13 @@ impl Audio {
             else if self.motor { set_sound_volume(a, v); }
         }
     }
+    /// before another person begins: everything is silent
+    pub fn quiet_all(&mut self) {
+        self.stop_voice();
+        if let Some(p) = self.piece.take() { stop_sound(&p.1); }
+        for (a, b) in self.snd.values() { stop_sound(a); stop_sound(b); }
+        self.looped = None; self.motor = false;
+    }
     pub fn play(&mut self, name: &str, vol: f32) { self.play_lr(name, vol, vol); }
     fn play_lr(&mut self, name: &str, l: f32, r: f32) {
         let k = self.vol_sound;
@@ -190,6 +204,34 @@ impl Audio {
             play_sound(a, PlaySoundParams { looped: false, volume: l * k });
             play_sound(b, PlaySoundParams { looped: false, volume: r * k });
         }
+    }
+    /// Anni or Nam speaks. Nothing happens when this text has no voice yet
+    pub fn voice(&mut self, id: &str, vol: f32) {
+        self.stop_voice();
+        if self.log.is_some() { self.log.as_mut().unwrap().push((self.now, format!("voice {id}"), vol, vol)); return; }
+        let v = vol * if self.vol_sound > 0.0 { (self.vol_sound * 1.2).clamp(0.3, 1.0) } else { 0.0 };
+        if v <= 0.0 { return; }
+        #[cfg(target_arch = "wasm32")]
+        { crate::plat::voice(id, v); self.said = true; return; }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+        let Ok(i) = VOICES.binary_search_by(|x| x.0.cmp(id)) else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || { let v = ogg(VOICES[i].1); let s = v.len() as f32 / SR as f32; let _ = tx.send((wav(&v, &v), s)); });
+        self.say_in = Some((v, rx));
+        }
+    }
+    pub fn voices(&self) -> usize { VOICES.len() }
+    pub fn stop_voice(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        if self.said { self.said = false; crate::plat::voice("", 0.0); }
+        self.say_in = None; if let Some((s, _)) = self.say.take() { stop_sound(&s); } }
+    /// how long the voice lasts, once it is known
+    pub fn voice_len(&mut self) -> Option<f32> {
+        #[cfg(target_arch = "wasm32")]
+        if self.said { let n = crate::plat::voice_len(); return if n > 0.0 { Some(n) } else { None }; }
+        if let Some((v, rx)) = &self.say_in { if let Ok((b, s)) = rx.try_recv() { let v = *v; self.say_in = None; if let Some(q) = now(load_sound_from_bytes(&b)) { play_sound(&q, PlaySoundParams { looped: false, volume: v }); self.say = Some((q, s)); } } }
+        self.say.as_ref().map(|s| s.1)
     }
     /// call of a bird: loudness left and right
     pub fn call(&mut self, id: &str, l: f32, r: f32) {

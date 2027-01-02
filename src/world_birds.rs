@@ -9,6 +9,91 @@ pub fn spec(id: &str, base: &Spec) -> Option<Spec> {
     let tail = b.tail;
     let eye = b.eye;
     Some(match id {
+        // ---------- Hoi An ----------
+        "cegret" => Spec {
+            cm: 50.0, ang: 34.0, fat: 0.29, leg: 0.58, leg_c: [0.20, 0.20, 0.20], head: 0.135, neck: 0.46, nw: 0.62, lw: 0.95,
+            body: |_, _, h| mulc(WHT, 0.95 + 0.05 * h), ncol: Some(|t, _, _| if t < 0.35 { [0.98, 0.90, 0.74] } else { WHT }), hcol: |q| if q.y > 0.30 && q.x < 0.5 { [0.98, 0.82, 0.58] } else { WHT },
+            wing: |_, _, _| ed(WHT, 0.95), fly: |_, _, _| WHT,
+            eye: Eye { size: 0.19, iris: [0.98, 0.86, 0.35], ring: [0.90, 0.80, 0.40], ring_r: 1.2 },
+            bill: Bill { len: 0.36, depth: 0.085, width: 0.055, curve: 0.0, up: [0.96, 0.74, 0.20], low: [0.94, 0.70, 0.18], tip: [0.96, 0.78, 0.30], ..bill },
+            tail: Tail { len: 0.24, w: 0.11, col: |_, _, _| WHT, ..tail }, wing_ext: 0.08, span: 1.7, ..b },
+        "sdove" => Spec {
+            cm: 30.0, ang: 34.0, fat: 0.31, leg: 0.17, leg_c: [0.88, 0.36, 0.34], head: 0.185, neck: 0.16, nw: 1.0,
+            body: |_, f, h| if f > -0.1 { mixc([0.84, 0.64, 0.62], [0.90, 0.72, 0.68], h) } else { mixc([0.56, 0.46, 0.38], [0.66, 0.55, 0.46], h) },
+            ncol: Some(|t, f, h| if t > 0.30 && f < 0.15 { if h > 0.58 { WHT } else { [0.10, 0.10, 0.12] } } else { [0.84, 0.66, 0.66] }),
+            hcol: |q| if q.y > 0.1 { [0.72, 0.70, 0.74] } else { [0.84, 0.68, 0.68] },
+            wing: |u, v, k| if k == 2 { ed([0.30, 0.26, 0.24], 1.2) } else if ((u * 11.0) as i32 + (v * 5.0) as i32) % 3 == 0 { ed([0.42, 0.34, 0.28], 1.1) } else { ed([0.66, 0.54, 0.44], 1.08) },
+            fly: |k, _, _| if k == 2 { [0.30, 0.27, 0.26] } else { [0.64, 0.54, 0.46] },
+            eye: Eye { size: 0.20, iris: [0.90, 0.50, 0.22], ring: [0.70, 0.50, 0.50], ring_r: 1.2 },
+            bill: Bill { len: 0.17, depth: 0.055, width: 0.045, curve: 0.02, up: [0.20, 0.18, 0.18], low: [0.20, 0.18, 0.18], tip: BLK, ..bill },
+            tail: Tail { len: 0.92, w: 0.11, grad: 0.35, col: |t, f, _| if t > 0.72 && f.abs() > 0.45 { WHT } else { [0.46, 0.38, 0.32] }, ..tail }, ..b },
+        "stilt" => Spec {
+            cm: 37.0, ang: 10.0, fat: 0.26, leg: 1.18, leg_c: [0.96, 0.42, 0.46], head: 0.150, neck: 0.44, nw: 0.62, lw: 0.75,
+            body: |_, f, _| if f < -0.45 { [0.10, 0.10, 0.12] } else { WHT },
+            ncol: Some(|t, f, _| if f < -0.5 && t < 0.7 { [0.62, 0.62, 0.64] } else { WHT }), hcol: |q| if q.y > 0.50 && q.x < 0.4 { [0.60, 0.60, 0.62] } else { WHT },
+            wing: |_, _, _| ed([0.09, 0.10, 0.12], 1.5), fly: |_, _, _| [0.09, 0.10, 0.12],
+            eye: Eye { size: 0.20, iris: [0.80, 0.14, 0.14], ring: [0.30, 0.20, 0.20], ring_r: 1.15 },
+            bill: Bill { len: 0.50, depth: 0.040, width: 0.032, curve: 0.0, up: BLK, low: BLK, tip: BLK, ..bill },
+            tail: Tail { len: 0.28, w: 0.10, col: |_, _, _| [0.86, 0.86, 0.87], ..tail }, wing_ext: 0.22, span: 1.6, ..b },
+        // ---------- Serengeti ----------
+        "ostrich" => Spec {
+            cm: 210.0, ang: 10.0, fat: 0.42, leg: 1.00, leg_c: [0.90, 0.62, 0.56], head: 0.100, neck: 1.12, nw: 0.42, lw: 2.1,
+            body: |t, _, h| if t > 0.92 { WHT } else { mixc([0.06, 0.06, 0.07], [0.15, 0.14, 0.15], h) },
+            ncol: Some(|t, _, _| if t > 0.90 { [0.92, 0.90, 0.88] } else { [0.90, 0.64, 0.58] }), hcol: |q| if q.y > 0.5 { [0.56, 0.46, 0.42] } else { [0.90, 0.66, 0.60] },
+            wing: |u, _, k| if k == 2 || u > 0.72 { ed(WHT, 0.96) } else { ed([0.09, 0.09, 0.10], 1.6) }, fly: |k, _, _| if k == 2 { WHT } else { [0.09, 0.09, 0.10] },
+            eye: Eye { size: 0.27, iris: [0.24, 0.14, 0.09], ring: [0.30, 0.22, 0.20], ring_r: 1.2 },
+            bill: Bill { len: 0.16, depth: 0.065, width: 0.10, curve: 0.0, up: [0.86, 0.60, 0.50], low: [0.84, 0.58, 0.48], tip: [0.60, 0.44, 0.38], ..bill },
+            tail: Tail { len: 0.34, w: 0.20, n: 9, spread: 0.26, ang: 2.0, col: |_, _, _| [0.95, 0.92, 0.86], ..tail }, wing_ext: 0.04, ..b },
+        "secretary" => Spec {
+            cm: 130.0, ang: 16.0, fat: 0.27, leg: 1.04, leg_c: [0.88, 0.66, 0.58], head: 0.150, neck: 0.46, nw: 0.72, lw: 1.25,
+            body: |t, f, h| if t > 0.66 && f > -0.2 { [0.11, 0.11, 0.13] } else { mixc([0.72, 0.74, 0.77], [0.84, 0.86, 0.88], h) },
+            ncol: Some(|_, _, h| mixc([0.76, 0.78, 0.81], [0.88, 0.89, 0.91], h)), hcol: |q| if q.x > 0.10 && q.y.abs() < 0.48 && q.z > 0.3 { [0.96, 0.48, 0.20] } else { [0.82, 0.84, 0.86] },
+            wing: |u, v, k| if k == 2 || u > 0.66 && v > 0.0 { ed([0.12, 0.12, 0.14], 1.5) } else { ed([0.70, 0.72, 0.75], 1.08) },
+            fly: |k, _, _| if k == 0 { [0.80, 0.82, 0.84] } else { [0.11, 0.11, 0.13] },
+            eye: Eye { size: 0.20, iris: [0.50, 0.34, 0.20], ring: [0.98, 0.60, 0.24], ring_r: 1.3 },
+            bill: Bill { len: 0.17, depth: 0.11, width: 0.075, curve: 0.03, hook: 0.06, up: [0.62, 0.66, 0.70], low: [0.60, 0.62, 0.66], tip: [0.24, 0.24, 0.28], ..bill },
+            crest: (9, 0.46, 0.92, [0.12, 0.12, 0.14]),
+            tail: Tail { len: 0.72, w: 0.11, grad: 0.55, ang: 6.0, col: |t, _, _| if t > 0.80 { WHT } else if t > 0.6 { BLK } else { [0.66, 0.68, 0.71] }, ..tail }, wing_ext: 0.10, span: 1.8, ..b },
+        "legret" => Spec {
+            cm: 60.0, ang: 30.0, fat: 0.25, leg: 0.86, leg_c: [0.14, 0.14, 0.15], head: 0.105, neck: 0.80, nw: 0.42, lw: 0.9,
+            body: |_, _, h| mulc(WHT, 0.95 + 0.05 * h), ncol: Some(|_, _, _| WHT), hcol: |q| if q.x > 0.72 && q.y.abs() < 0.3 { [0.80, 0.78, 0.60] } else { WHT },
+            wing: |_, _, _| ed(WHT, 0.95), fly: |_, _, _| WHT,
+            eye: Eye { size: 0.19, iris: [0.98, 0.88, 0.35], ring: [0.60, 0.60, 0.50], ring_r: 1.2 },
+            bill: Bill { len: 0.64, depth: 0.075, width: 0.050, curve: 0.0, up: BLK, low: BLK, tip: BLK, ..bill },
+            tail: Tail { len: 0.24, w: 0.11, col: |_, _, _| WHT, ..tail }, wing_ext: 0.08, span: 1.75, ..b },
+        "ckf" => Spec {
+            cm: 16.0, ang: 62.0, fat: 0.33, leg: 0.16, leg_c: [0.90, 0.32, 0.22], head: 0.34,
+            body: |_, f, _| if f > -0.05 { [0.93, 0.50, 0.18] } else { [0.16, 0.66, 0.86] },
+            hcol: |q| if q.x < -0.05 && q.y < 0.10 && q.y > -0.34 && q.z > 0.55 { WHT } else if q.y < -0.36 && q.x > -0.2 { WHT } else if q.y < 0.14 && q.y > -0.30 && q.z > 0.40 { [0.93, 0.48, 0.16] } else if hash3(q * 3.5) > 0.72 { [0.36, 0.74, 0.86] } else { [0.10, 0.42, 0.56] },
+            wing: |u, v, k| if k != 2 && ((u * 15.0) as i32 + (v * 4.0) as i32) % 4 == 0 { ed([0.40, 0.80, 0.90], 1.0) } else { ed([0.08, 0.40, 0.58], 1.25) },
+            fly: |k, _, _| if k == 0 { [0.10, 0.50, 0.68] } else { [0.14, 0.34, 0.46] },
+            bill: Bill { len: 0.52, depth: 0.105, width: 0.080, curve: 0.0, up: BLK, low: [0.26, 0.14, 0.12], tip: BLK, ..bill },
+            tail: Tail { len: 0.26, w: 0.10, col: |_, _, _| [0.10, 0.44, 0.74], ..tail }, wing_ext: 0.02, ..b },
+        "waterhen" => Spec {
+            cm: 32.0, ang: 18.0, fat: 0.29, leg: 0.62, leg_c: [0.72, 0.70, 0.30], head: 0.175, neck: 0.26, nw: 0.95, lw: 1.1,
+            body: |t, f, h| if t > 0.80 && f > -0.1 { [0.72, 0.38, 0.20] } else if f > 0.10 && t < 0.72 { WHT } else { mixc([0.24, 0.26, 0.29], [0.32, 0.34, 0.37], h) },
+            ncol: Some(|_, f, _| if f > -0.15 { WHT } else { [0.25, 0.27, 0.30] }),
+            hcol: |q| if q.y > 0.42 || q.x < -0.35 { [0.24, 0.26, 0.29] } else { WHT },
+            wing: |_, _, k| if k == 2 { ed([0.20, 0.21, 0.24], 1.3) } else { ed([0.26, 0.28, 0.31], 1.2) }, fly: |_, _, _| [0.24, 0.25, 0.28],
+            eye: Eye { iris: [0.55, 0.16, 0.10], ..eye },
+            bill: Bill { len: 0.26, depth: 0.12, width: 0.075, curve: 0.02, up: [0.78, 0.76, 0.34], low: [0.72, 0.74, 0.36], tip: [0.70, 0.72, 0.38], ..bill },
+            tail: Tail { len: 0.30, w: 0.11, ang: -18.0, col: |_, _, u| if u { [0.72, 0.38, 0.20] } else { [0.24, 0.24, 0.26] }, ..tail }, ..b },
+        "munia" => Spec {
+            cm: 11.0, ang: 42.0, fat: 0.33, leg: 0.26, leg_c: [0.42, 0.44, 0.48], head: 0.27,
+            body: |t, f, h| if f > -0.05 && t > 0.24 { if ((t * 26.0) as i32 + (h * 9.0) as i32) % 2 == 0 { WHT } else { [0.46, 0.34, 0.26] } } else { [0.50, 0.32, 0.20] },
+            hcol: |q| if q.x > 0.25 { [0.44, 0.20, 0.12] } else { [0.50, 0.29, 0.18] },
+            wing: |_, _, k| if k == 2 { ed([0.44, 0.28, 0.18], 1.15) } else { ed([0.52, 0.33, 0.21], 1.12) }, fly: |_, _, _| [0.46, 0.30, 0.20],
+            eye: Eye { iris: [0.50, 0.14, 0.10], ..eye },
+            bill: Bill { len: 0.24, depth: 0.24, width: 0.17, curve: 0.03, up: [0.24, 0.26, 0.31], low: [0.34, 0.37, 0.43], tip: [0.24, 0.26, 0.31], ..bill },
+            tail: Tail { len: 0.62, w: 0.09, grad: 0.16, col: |_, _, _| [0.66, 0.46, 0.24], ..tail }, wing_ext: 0.02, ..b },
+        "myna" => Spec {
+            cm: 24.0, ang: 34.0, leg: 0.46, leg_c: [0.94, 0.76, 0.24], head: 0.22,
+            body: |t, f, h| if t < 0.18 { [0.12, 0.11, 0.12] } else if t > 0.80 && f > 0.0 { WHT } else { mixc([0.48, 0.31, 0.22], [0.58, 0.38, 0.27], h) },
+            hcol: |q| if near(q, 0.50, 0.02, 0.80, 0.34) { [0.98, 0.80, 0.18] } else { [0.10, 0.10, 0.11] },
+            wing: |u, _, k| if k == 2 { ed([0.20, 0.15, 0.13], 1.3) } else if u > 0.80 { ed(WHT, 0.96) } else { ed([0.44, 0.28, 0.20], 1.18) },
+            fly: |k, s, _| if k == 2 && s < 0.45 { WHT } else { [0.24, 0.17, 0.14] },
+            bill: Bill { len: 0.24, depth: 0.095, width: 0.080, curve: 0.02, up: [0.98, 0.80, 0.20], low: [0.96, 0.76, 0.20], tip: [0.96, 0.78, 0.24], ..bill },
+            tail: Tail { len: 0.58, col: |t, _, _| if t > 0.86 { WHT } else { [0.14, 0.12, 0.12] }, ..tail }, ..b },
         // ---------- India ----------
         "sarus" => Spec {
             cm: 150.0, ang: 14.0, fat: 0.27, leg: 1.05, leg_c: [0.80, 0.55, 0.52], head: 0.105, neck: 1.10, nw: 0.52, lw: 0.95,
